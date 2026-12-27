@@ -71,10 +71,13 @@ namespace WTTG2MP.Core.Tests
             Assert.Contains("keypad locked 42019", decoded.State.Summary());
             Assert.Contains("tarot 3 pulled", decoded.State.Summary());
 
-            // Tarot counts above 10 (up to MaxTarotCards) round-trip cleanly
+            // Tarot counts above 10 (up to MaxTarotCards) and MaxSulphur round-trip cleanly
             BuildingState thirty = SampleBuilding();
             thirty.TarotCardsPulled = 30;
-            Assert.Equal(30, RoundTrip(new BuildingStateMsg { State = thirty }).State.TarotCardsPulled);
+            thirty.SulphurCount = (byte)BuildingState.MaxSulphur;
+            BuildingState thirtyDecoded = RoundTrip(new BuildingStateMsg { State = thirty }).State;
+            Assert.Equal(30, thirtyDecoded.TarotCardsPulled);
+            Assert.Equal(BuildingState.MaxSulphur, thirtyDecoded.SulphurCount);
         }
 
         [Fact]
@@ -109,6 +112,10 @@ namespace WTTG2MP.Core.Tests
             BuildingState badTarot = SampleBuilding();
             badTarot.TarotCardsPulled = (byte)(BuildingState.MaxTarotCards + 1);
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badTarot }), out t));
+
+            BuildingState badSulphur = SampleBuilding();
+            badSulphur.SulphurCount = (byte)(BuildingState.MaxSulphur + 1);
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badSulphur }), out t));
 
             BuildingState badY = SampleBuilding();
             badY.ElevatorY = float.NaN;
@@ -173,6 +180,10 @@ namespace WTTG2MP.Core.Tests
 
             b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1.5f, 40f, -2f), Rot = new Vec3(0f, 90f, 0f) };
             Assert.False(a.DiscreteSameAs(b));
+
+            b = a.Clone();
+            b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 40f, -2f), Rot = new Vec3(0f, 92f, 0f) };
+            Assert.True(a.DiscreteSameAs(b)); // within SameVpnAngle (5 deg)
 
             b = a.Clone();
             b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 40f, -2f), Rot = new Vec3(0f, 100f, 0f) };
@@ -295,6 +306,14 @@ namespace WTTG2MP.Core.Tests
             return new RequestContext { Live = true, GuardMode = true, HasGuardHead = true, GuardHead = head, LocationCount = 16 };
         }
 
+        static RequestContext GuardCtxAt(Vec3 head, Vec3 target)
+        {
+            RequestContext c = GuardCtx(head);
+            c.HasTargetPos = true;
+            c.TargetPos = target;
+            return c;
+        }
+
         [Fact]
         public void Guard_elevator_and_keypad_requests_are_validated()
         {
@@ -314,25 +333,25 @@ namespace WTTG2MP.Core.Tests
             MirrorObservation obs = ObsWithMainDoor(false);
             Vec3 hallway = new Vec3(-25.5f, b.ElevatorY, -6.3f);
             Vec3 cabin = new Vec3(-27.85f, b.ElevatorY, -6.29f);
+            RequestContext atHallway = GuardCtxAt(hallway, hallway);
 
             // Call elevator from hallway
-            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Accepted);
-            Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 8 }, obs, GuardCtx(hallway), 1, g, b).Reason);
-            Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 4 }, obs, GuardCtx(hallway), 1, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b).Accepted);
+            Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 8 }, obs, atHallway, 1, g, b).Reason);
+            Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 4 }, obs, atHallway, 1, g, b).Reason);
 
-            // Calling the elevator away while the hacker is inside is refused; riding together from inside is allowed
+            // Calling or riding the elevator while the hacker is inside is refused (R162: guard never pulls the hacker)
             b.ElevatorRider = ElevatorRider.Host;
-            RequestVerdict hostInCab = v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b);
+            RequestVerdict hostInCab = v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b);
             Assert.Equal(RequestReason.Busy, hostInCab.Reason);
             Assert.Contains("elevator", hostInCab.Detail);
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Reason);
             b.ElevatorRider = ElevatorRider.Both;
-            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
-            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Accepted);
-            RequestContext hostBusy = GuardCtx(cabin);
-            hostBusy.HostBusy = true;
-            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, hostBusy, 1, g, b).Reason);
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b).Reason);
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Reason);
             b.ElevatorRider = ElevatorRider.Guest;
-            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Accepted);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b).Accepted);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Accepted);
             b.ElevatorRider = ElevatorRider.None;
 
             // Ride requires standing inside cabin and a known guard head
@@ -343,18 +362,18 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, noHead, 1, g, b).Reason);
 
             b.ElevatorMoving = true;
-            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b).Reason);
             b.ElevatorMoving = false;
             b.ElevatorInteractive = false;
-            Assert.Equal(RequestReason.Disabled, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Disabled, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b).Reason);
             Assert.Equal(RequestReason.Disabled, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Reason);
 
             // Keypad lock requires closed main door and matching code
-            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, GuardCtx(hallway), 1, g, b).Accepted);
-            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 11111 }, obs, GuardCtx(hallway), 1, g, b).Reason);
-            Assert.Equal(RequestReason.DoorOpen, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, ObsWithMainDoor(true), GuardCtx(hallway), 1, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, atHallway, 1, g, b).Accepted);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 11111 }, obs, atHallway, 1, g, b).Reason);
+            Assert.Equal(RequestReason.DoorOpen, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, ObsWithMainDoor(true), atHallway, 1, g, b).Reason);
             b.KeypadLocked = true;
-            Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, GuardCtx(hallway), 1, g, b).Reason);
+            Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, atHallway, 1, g, b).Reason);
         }
 
         [Fact]
@@ -368,15 +387,16 @@ namespace WTTG2MP.Core.Tests
             b.Vpns.Add(new VpnInfo { Slot = 2, Level = 2, Where = VpnWhere.Hacker });
             MirrorObservation obs = ObsWithMainDoor(false);
             Vec3 pos = new Vec3(0f, 40f, 0f);
+            RequestContext atPos = GuardCtxAt(pos, pos);
 
             // Router toggle works while off; restart needs router active
-            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, GuardCtx(pos), 1, g, b).Accepted);
-            Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, GuardCtx(pos), 1, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 1, g, b).Accepted);
+            Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 1, g, b).Reason);
             b.RouterActive = true;
-            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, GuardCtx(pos), 1, g, b).Accepted);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 1, g, b).Accepted);
             b.RouterLocked = true;
-            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, GuardCtx(pos), 1, g, b).Reason);
-            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, GuardCtx(pos), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 1, g, b).Reason);
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 1, g, b).Reason);
 
             // VPN take, place and return; cannot carry both a sensor and a VPN
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Accepted);
@@ -403,20 +423,28 @@ namespace WTTG2MP.Core.Tests
         {
             var v = new RequestValidator();
             var g = new GuardWorldState();
-            var b = new BuildingState { RouterOwned = true, RouterActive = true, KeypadOwned = true, KeypadCode = 54321 };
+            var b = new BuildingState
+            {
+                ElevatorPresent = true,
+                ElevatorInteractive = true,
+                ElevatorFloor = 8,
+                ElevatorTargetFloor = 8,
+                ElevatorY = BuildingState.ElevatorFloorY(8),
+                RouterOwned = true,
+                RouterActive = true,
+                KeypadOwned = true,
+                KeypadCode = 54321,
+            };
             b.Vpns.Add(new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Home, Pos = new Vec3(10f, 40f, 0f) });
             MirrorObservation obs = ObsWithMainDoor(false);
             Vec3 head = new Vec3(0f, 40f, 0f);
 
-            RequestContext near = GuardCtx(head);
-            near.HasTargetPos = true;
-            near.TargetPos = new Vec3(1f, 40f, 0f);
-            RequestContext far = GuardCtx(head);
-            far.HasTargetPos = true;
-            far.TargetPos = new Vec3(20f, 40f, 0f);
+            RequestContext near = GuardCtxAt(head, new Vec3(1f, 40f, 0f));
+            RequestContext far = GuardCtxAt(head, new Vec3(20f, 40f, 0f));
 
             foreach (RequestMsg r in new[]
             {
+                new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 },
                 new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 },
                 new RequestMsg { Action = RemoteAction.RouterToggle },
                 new RequestMsg { Action = RemoteAction.RouterRestart },
@@ -424,12 +452,69 @@ namespace WTTG2MP.Core.Tests
             {
                 Assert.True(v.Validate(r, obs, near, 1, g, b).Accepted);
                 Assert.Equal(RequestReason.TooFar, v.Validate(r, obs, far, 1, g, b).Reason);
-                Assert.True(v.Validate(r, obs, GuardCtx(head), 1, g, b).Accepted); // the host could not find the object: no check
+                // Missing target position fails closed instead of skipping the reach check
+                Assert.Equal(RequestReason.UnknownTarget, v.Validate(r, obs, GuardCtx(head), 1, g, b).Reason);
             }
 
             // the remote VPN's own position decides
             Assert.Equal(RequestReason.TooFar, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(head), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(new Vec3(9f, 40f, 0f)), 1, g, b).Accepted);
+        }
+
+        [Fact]
+        public void Guard_reach_and_placement_reject_non_finite_coordinates()
+        {
+            var v = new RequestValidator();
+            var g = new GuardWorldState();
+            g.Sensors.Add(new GuardSensor { Slot = 0, Where = SensorWhere.Guard });
+            var b = new BuildingState
+            {
+                ElevatorPresent = true,
+                ElevatorInteractive = true,
+                ElevatorFloor = 8,
+                ElevatorTargetFloor = 8,
+                ElevatorY = BuildingState.ElevatorFloorY(8),
+                RouterOwned = true,
+                RouterActive = true,
+                KeypadOwned = true,
+                KeypadCode = 54321,
+            };
+            b.Vpns.Add(new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Guard });
+            b.Vpns.Add(new VpnInfo { Slot = 1, Level = 1, Where = VpnWhere.Home, Pos = new Vec3(float.NaN, 40f, 0f) });
+            MirrorObservation obs = ObsWithMainDoor(false);
+            Vec3 ok = new Vec3(0f, 40f, 0f);
+            Vec3 nan = new Vec3(float.NaN, 40f, 0f);
+            Vec3 inf = new Vec3(0f, float.PositiveInfinity, 0f);
+
+            foreach (RequestMsg r in new[]
+            {
+                new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 },
+                new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 },
+                new RequestMsg { Action = RemoteAction.RouterToggle },
+                new RequestMsg { Action = RemoteAction.RouterRestart },
+            })
+            {
+                Assert.Equal(RequestReason.Failed, v.Validate(r, obs, GuardCtxAt(nan, ok), 1, g, b).Reason);
+                Assert.Equal(RequestReason.Failed, v.Validate(r, obs, GuardCtxAt(inf, ok), 1, g, b).Reason);
+                Assert.Equal(RequestReason.Failed, v.Validate(r, obs, GuardCtxAt(ok, nan), 1, g, b).Reason);
+                Assert.Equal(RequestReason.Failed, v.Validate(r, obs, GuardCtxAt(ok, inf), 1, g, b).Reason);
+            }
+
+            // ElevatorRide with non-finite guard head
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(nan), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(inf), 1, g, b).Reason);
+
+            // SensorPlace and VpnPlace reject non-finite guard head (previously NaN distance passed dist > SensorReach)
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.SensorPlace, Light = 0, Pos = ok }, obs, GuardCtx(nan), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.SensorPlace, Light = 0, Pos = ok }, obs, GuardCtx(inf), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = ok }, obs, GuardCtx(nan), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = ok }, obs, GuardCtx(inf), 1, g, b).Reason);
+
+            // VpnTake rejects non-finite guard head or non-finite VPN position
+            g.Sensors[0] = new GuardSensor { Slot = 0, Where = SensorWhere.Home };
+            b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Home, Pos = ok };
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(nan), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 1 }, obs, GuardCtx(ok), 1, g, b).Reason);
         }
 
         [Fact]
@@ -496,6 +581,53 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void Hacker_feed_reports_initial_keypad_code_change_unlock_gear_and_resets()
+        {
+            // Initial state with KeypadOwned and a valid code announces the active code right away
+            var feed = new HackerFeed();
+            var b = new BuildingState { KeypadOwned = true, KeypadCode = 12345, KeypadLocked = true };
+            feed.OnBuilding(b);
+            Assert.Single(feed.Lines);
+            Assert.Equal("Keypad active (code 12345)", feed.Lines[0].Text);
+
+            // Code change while owned
+            b.KeypadCode = 54321;
+            feed.OnBuilding(b);
+            Assert.Contains(feed.Lines, l => l.Text == "Keypad code changed: 54321");
+
+            // Blanking the code to -1 does not emit a code change line
+            int countBeforeBlank = feed.Lines.Count;
+            b.KeypadCode = -1;
+            feed.OnBuilding(b);
+            Assert.Equal(countBeforeBlank, feed.Lines.Count);
+
+            // Unlock
+            b.KeypadLocked = false;
+            feed.OnBuilding(b);
+            Assert.Contains(feed.Lines, l => l.Text == "Keypad unlocked");
+
+            // SecCamOwned and StrongFlashlightOwned
+            b.SecCamOwned = true;
+            b.StrongFlashlightOwned = true;
+            feed.OnBuilding(b);
+            Assert.Contains(feed.Lines, l => l.Text == "Hallway security camera installed");
+            Assert.Contains(feed.Lines, l => l.Text == "Strong flashlight unlocked");
+
+            // Reset drops lines and baseline so the next OnBuilding acts as a fresh initial state
+            feed.Reset();
+            Assert.Empty(feed.Lines);
+            var fresh = new BuildingState { KeypadOwned = true, KeypadCode = -1 };
+            feed.OnBuilding(fresh);
+            Assert.Empty(feed.Lines);
+
+            feed.Reset();
+            fresh.KeypadCode = 777;
+            feed.OnBuilding(fresh);
+            Assert.Single(feed.Lines);
+            Assert.Equal("Keypad active (code 00777)", feed.Lines[0].Text);
+        }
+
+        [Fact]
         public void Building_state_CopyFrom_copies_all_fields_without_aliasing()
         {
             BuildingState src = SampleBuilding();
@@ -543,6 +675,49 @@ namespace WTTG2MP.Core.Tests
                 for (int j = i + 1; j < icons.Count; j++)
                     if (System.Math.Abs(icons[i].V - icons[j].V) < BuildingMapLayout.IconFootprint)
                         Assert.True(System.Math.Abs(icons[i].U - icons[j].U) >= BuildingMapLayout.IconFootprint - 0.01f);
+        }
+
+        [Fact]
+        public void West_shaft_reservation_keeps_non_overlapping_neighbour_and_shrinks_crowded_rows()
+        {
+            // Adjacent-row neighbour that stays clear of shifted icons must not be shoved right
+            var layout = new BuildingMapLayout(334f, 520f);
+            float minU = BuildingMapLayout.LabelWidth + BuildingMapLayout.ElevatorShaftStrip + BuildingMapLayout.IconFootprint * 0.5f;
+            var icons = new List<MapCameraIcon>
+            {
+                new MapCameraIcon { Camera = 0, U = 35f, V = 100f },
+                new MapCameraIcon { Camera = 1, U = 53f, V = 100f },
+                new MapCameraIcon { Camera = 2, U = 60f, V = 120f }, // |120 - 100| >= 18: does not overlap cameras 0/1
+                new MapCameraIcon { Camera = 3, U = 78f, V = 110f }, // overlaps both rows vertically
+            };
+            layout.ReserveWestShaft(icons);
+            Assert.True(icons[0].U >= minU - 0.01f);
+            Assert.True(System.Math.Abs(icons[2].U - 60f) < 0.01f, "non-overlapping neighbour moved to " + icons[2].U);
+            for (int i = 0; i < icons.Count; i++)
+                for (int j = i + 1; j < icons.Count; j++)
+                    if (System.Math.Abs(icons[i].V - icons[j].V) < BuildingMapLayout.IconFootprint)
+                        Assert.True(System.Math.Abs(icons[i].U - icons[j].U) >= BuildingMapLayout.IconFootprint - 0.01f);
+
+            // Crowded row whose normal footprint exceeds available width shrinks its step instead of stacking at maxU
+            var narrow = new BuildingMapLayout(120f, 520f); // left = 55, right = 111, available = 56
+            float left = BuildingMapLayout.LabelWidth + BuildingMapLayout.ElevatorShaftStrip + BuildingMapLayout.IconFootprint * 0.5f;
+            float right = 120f - BuildingMapLayout.IconFootprint * 0.5f;
+            var crowded = new List<MapCameraIcon>
+            {
+                new MapCameraIcon { Camera = 0, U = 40f, V = 100f },
+                new MapCameraIcon { Camera = 1, U = 58f, V = 100f },
+                new MapCameraIcon { Camera = 2, U = 76f, V = 100f },
+                new MapCameraIcon { Camera = 3, U = 94f, V = 100f },
+                new MapCameraIcon { Camera = 4, U = 110f, V = 100f },
+            };
+            narrow.ReserveWestShaft(crowded);
+            float expectedStep = (right - left) / 4f; // 14
+            for (int i = 0; i < crowded.Count; i++)
+            {
+                Assert.InRange(crowded[i].U, left - 0.01f, right + 0.01f);
+                if (i > 0) Assert.True(crowded[i].U - crowded[i - 1].U >= expectedStep - 0.01f,
+                    "crowded icons stacked: " + crowded[i - 1].U + " vs " + crowded[i].U);
+            }
         }
 
         [Fact]

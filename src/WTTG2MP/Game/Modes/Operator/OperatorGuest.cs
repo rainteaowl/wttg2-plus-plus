@@ -846,6 +846,7 @@ namespace WTTG2MP.Game.Modes.Operator
                 main.useOcclusionCulling = occlusionBefore;
             }
             viewLods.Release();
+            viewLods.ClearCache();
             foreach (Behaviour b in postFx) if (b != null) b.enabled = true;
             postFx.Clear();
             anomalies.Disengage();
@@ -873,6 +874,8 @@ namespace WTTG2MP.Game.Modes.Operator
             tracker.Clear();
             threats.Reset();
             KillCamera = -1;
+            elevatorCamIndex = -1;
+            elevatorCamFloor = -1;
             lightLabels.Clear();
             lightOrder.Clear();
             log.Clear();

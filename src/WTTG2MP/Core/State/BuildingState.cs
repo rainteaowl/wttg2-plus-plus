@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using WTTG2MP.Core.Interp;
@@ -52,6 +53,7 @@ namespace WTTG2MP.Core.State
         public const byte FormatVersion = 1;
         public const int MaxVpns = 8;
         public const int MaxKeypadCode = 99999;
+        public const int MaxSulphur = 32;
         public const int MaxTarotCards = 64;
         public const float MaxCoord = 100000f;
         public const byte KilledLightsAllMask = 0x1F; // 5 apartment light switches (lightSwitch01..05)
@@ -59,6 +61,7 @@ namespace WTTG2MP.Core.State
         public const float SamePlace = 0.05f;
         public const float SameY = 0.02f;
         public const float SameAngle = 1.0f;
+        public const float SameVpnAngle = 5.0f;
 
         /// <summary>Elevator shaft horizontal coordinates (world metres of the apartment scene).</summary>
         public const float ElevatorShaftX = -27.8527f;
@@ -246,6 +249,7 @@ namespace WTTG2MP.Core.State
         }
 
         static bool Near(Vec3 a, Vec3 b) { return Vec3.Distance(a, b) < SamePlace; }
+        static bool NearVpnAngle(Vec3 a, Vec3 b) { return Vec3.Distance(a, b) < SameVpnAngle; }
 
         /// <summary>Same discrete state (ignoring continuous elevator Y and door rotation).</summary>
         public bool DiscreteSameAs(BuildingState o)
@@ -266,7 +270,7 @@ namespace WTTG2MP.Core.State
             {
                 VpnInfo a = Vpns[i], b = o.Vpns[i];
                 if (a.Slot != b.Slot || a.Level != b.Level || a.Where != b.Where) return false;
-                if (a.Where == VpnWhere.Placed && (!Near(a.Pos, b.Pos) || !Near(a.Rot * 0.01f, b.Rot * 0.01f))) return false;
+                if (a.Where == VpnWhere.Placed && (!Near(a.Pos, b.Pos) || !NearVpnAngle(a.Rot, b.Rot))) return false;
             }
             return true;
         }
@@ -351,6 +355,7 @@ namespace WTTG2MP.Core.State
             if (KeypadCode < -1 || KeypadCode > MaxKeypadCode) throw new IOException("bad keypad code " + KeypadCode);
             KilledLightsMask = (byte)(r.ReadByte() & KilledLightsAllMask);
             SulphurCount = r.ReadByte();
+            if (SulphurCount > MaxSulphur) throw new IOException("bad sulphur count " + SulphurCount);
             RouterOwned = r.ReadBoolean();
             RouterActive = r.ReadBoolean();
             RouterSwitch = r.ReadByte();
@@ -396,10 +401,10 @@ namespace WTTG2MP.Core.State
             var sb = new StringBuilder();
             if (ElevatorPresent)
                 sb.Append("elevator F").Append(ElevatorFloor).Append(ElevatorMoving ? "->F" + ElevatorTargetFloor : "")
-                  .Append(" (y=").Append(ElevatorY.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append(')');
+                  .Append(" (y=").Append(ElevatorY.ToString("0.0", CultureInfo.InvariantCulture)).Append(')');
             else sb.Append("no elevator");
             sb.Append(", keypad ");
-            if (KeypadOwned) sb.Append(KeypadLocked ? "locked" : "unlocked").Append(" ").Append(KeypadCode >= 0 ? KeypadCode.ToString("D5") : "-----");
+            if (KeypadOwned) sb.Append(KeypadLocked ? "locked" : "unlocked").Append(" ").Append(KeypadCode >= 0 ? KeypadCode.ToString("D5", CultureInfo.InvariantCulture) : "-----");
             else sb.Append("none");
             if (KilledLightsMask != 0) sb.Append(", killed lights 0x").Append(KilledLightsMask.ToString("x"));
             if (SulphurCount > 0) sb.Append(", sulphur ").Append(SulphurCount);

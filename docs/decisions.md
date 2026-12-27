@@ -3238,3 +3238,23 @@ every console, the Assistant, the director's summary and the rival panel read). 
     the 1-in-100 death roll.
   - **Lost VPN result.** After an unanswered or refused VPN place or return, the guest reapplies the host's last
     state, so a VPN the host did place is dropped again.
+
+### R162. WTTG2+ P1 review decisions: guard elevator rides, fail-closed reach, keypad privacy (28 Dec 2026)
+- **Guard never pulls the hacker into an elevator ride.** In `RequestValidator` and `BuildingObjects.HostGuardRideElevator`,
+  `ElevatorRide` now refuses with `RequestReason.Busy` ("the hacker is in the elevator") whenever the hacker is inside
+  the cabin, matching `ElevatorCall`. If the hacker steps into the cabin during the 1.25 s departure delay, the host
+  cancels the guard's ride and releases `ForceLock` rather than invoking `StartElevatorSequence` and locking the
+  hacker's controls. Both players still ride together when the hacker initiates the ride (`HostStartSafeLocalRide`),
+  because the guest mirrors a moving cabin by parenting the guard while inside.
+- **World-generation guard and safe departure.** `BuildingObjects` bumps a generation counter and kills any active
+  cabin tween in `ClearSceneCache()`, every elevator `FireTimer` and DOTween callback checks that counter, `WhereIAm` is
+  updated on arrival rather than departure, and `HostStartSafeLocalRide` re-checks cabin occupancy and
+  `HostCanRideAlong` at departure (releasing `ForceLock` if cancelled or missing).
+- **Fail-closed reach and finite coordinates.** `ElevatorCall`, `KeypadLock`, `RouterToggle` and `RouterRestart` now
+  refuse with `RequestReason.UnknownTarget` when the host has no target position (`HasTargetPos == false`), and
+  `BuildingObjects.HostTargetPos` resolves `CallToElevator` buttons via `Resources.FindObjectsOfTypeAll` filtered to
+  loaded scene objects (cached per world) so inactive hallway roots do not hide them. `RequestValidator.Reach`,
+  `SensorPlace`, `VpnPlace` and `ElevatorRide` reject non-finite guard head, target or distance values with `Failed`.
+- **Keypad grace window and code privacy.** The host reads `KeypadManager.Locked` (which includes the post-code-change
+  grace window, audited in `HookTargets`) rather than only `doorLocked`, and `HostBuildingSync` blanks `KeypadCode` to
+  `-1` for every non-Guard guest without changing the wire format.

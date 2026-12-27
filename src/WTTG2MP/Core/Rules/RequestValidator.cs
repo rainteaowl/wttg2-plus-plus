@@ -106,11 +106,9 @@ namespace WTTG2MP.Core.Rules
         public Interp.Vec3 GuardHead;
         /// <summary>How many PLAYER_LOCATION values the game defines (mode A; a placed sensor's location must be one of them).</summary>
         public int LocationCount;
-        /// <summary>The host player cannot ride along right now (BUSY or roam controller inactive).</summary>
-        public bool HostBusy;
         /// <summary>
         /// WTTG2+ guard actions on a fixed object (elevator call button, keypad, router): where the host has that object.
-        /// False when the host could not find it; the reach check is then skipped.
+        /// False when the host could not find it; the request is then refused as <see cref="RequestReason.UnknownTarget"/>.
         /// </summary>
         public bool HasTargetPos;
         public Interp.Vec3 TargetPos;
@@ -188,13 +186,20 @@ namespace WTTG2MP.Core.Rules
         /// </summary>
         public const float ButtonReach = 3.5f;
 
-        static RequestVerdict Reach(RequestContext ctx, Interp.Vec3 target)
+        static RequestVerdict Reach(RequestContext ctx, Interp.Vec3 target, float maxReach)
         {
             if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");
+            if (!Sane(ctx.GuardHead) || !Sane(target)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
             float dist = Interp.Vec3.Distance(ctx.GuardHead, target);
-            if (dist > ButtonReach)
+            if (float.IsNaN(dist) || float.IsInfinity(dist)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
+            if (dist > maxReach)
                 return RequestVerdict.No(RequestReason.TooFar, dist.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m");
             return RequestVerdict.Ok();
+        }
+
+        static RequestVerdict Reach(RequestContext ctx, Interp.Vec3 target)
+        {
+            return Reach(ctx, target, ButtonReach);
         }
 
         public static bool Known(RemoteAction a)
@@ -349,11 +354,7 @@ namespace WTTG2MP.Core.Rules
                     // the placement goes into the host's save: nothing but a sane spot near the guard the host sees
                     if (!Sane(r.Pos) || !Sane(r.Rot)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
                     if (r.Location >= ctx.LocationCount) return RequestVerdict.No(RequestReason.UnknownTarget, "location " + r.Location);
-                    if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");
-                    float dist = Interp.Vec3.Distance(ctx.GuardHead, r.Pos);
-                    if (dist > SensorReach)
-                        return RequestVerdict.No(RequestReason.TooFar, dist.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m");
-                    return RequestVerdict.Ok();
+                    return Reach(ctx, r.Pos, SensorReach);
                 }
                 case RemoteAction.MarkerTake:
                     if (guard.Marker != MarkerWhere.Placed) return RequestVerdict.No(guard.Marker == MarkerWhere.None ? RequestReason.UnknownTarget : RequestReason.Taken, null);
@@ -370,18 +371,18 @@ namespace WTTG2MP.Core.Rules
                     if (!BuildingState.IsElevatorFloor(r.Light)) return RequestVerdict.No(RequestReason.UnknownTarget, "floor " + r.Light);
                     if (building.ElevatorMoving) return RequestVerdict.No(RequestReason.Busy, "the elevator is moving");
                     if (building.ElevatorFloor == r.Light) return RequestVerdict.No(RequestReason.AlreadyDone, "already on floor " + r.Light);
-                    if (r.Action == RemoteAction.ElevatorCall && (building.ElevatorRider & ElevatorRider.Host) != 0)
+                    if ((building.ElevatorRider & ElevatorRider.Host) != 0)
                         return RequestVerdict.No(RequestReason.Busy, "the hacker is in the elevator");
-                    if (r.Action == RemoteAction.ElevatorCall && ctx.HasTargetPos)
+                    if (r.Action == RemoteAction.ElevatorCall)
                     {
+                        if (!ctx.HasTargetPos) return RequestVerdict.No(RequestReason.UnknownTarget, "elevator call button");
                         RequestVerdict reach = Reach(ctx, ctx.TargetPos);
                         if (!reach.Accepted) return reach;
                     }
                     if (r.Action == RemoteAction.ElevatorRide)
                     {
-                        if ((building.ElevatorRider & ElevatorRider.Host) != 0 && ctx.HostBusy)
-                            return RequestVerdict.No(RequestReason.Busy, "the hacker is busy in the elevator");
                         if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");
+                        if (!Sane(ctx.GuardHead)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
                         if (!BuildingState.IsInsideElevator(ctx.GuardHead, building.ElevatorY))
                             return RequestVerdict.No(RequestReason.TooFar, "step inside the elevator");
                     }
@@ -394,17 +395,20 @@ namespace WTTG2MP.Core.Rules
                     DoorState main;
                     if (w.Doors.TryGetValue(MainDoor, out main) && main.Open) return RequestVerdict.No(RequestReason.DoorOpen, null);
                     if (r.Light < 0 || r.Light != building.KeypadCode) return RequestVerdict.No(RequestReason.Failed, "wrong code");
-                    return ctx.HasTargetPos ? Reach(ctx, ctx.TargetPos) : RequestVerdict.Ok();
+                    if (!ctx.HasTargetPos) return RequestVerdict.No(RequestReason.UnknownTarget, "keypad");
+                    return Reach(ctx, ctx.TargetPos);
                 }
                 case RemoteAction.RouterToggle:
                     if (building == null || !building.RouterOwned) return RequestVerdict.No(RequestReason.UnknownTarget, "router");
                     if (building.RouterLocked) return RequestVerdict.No(RequestReason.Busy, "the router is restarting");
-                    return ctx.HasTargetPos ? Reach(ctx, ctx.TargetPos) : RequestVerdict.Ok();
+                    if (!ctx.HasTargetPos) return RequestVerdict.No(RequestReason.UnknownTarget, "router");
+                    return Reach(ctx, ctx.TargetPos);
                 case RemoteAction.RouterRestart:
                     if (building == null || !building.RouterOwned) return RequestVerdict.No(RequestReason.UnknownTarget, "router");
                     if (building.RouterLocked) return RequestVerdict.No(RequestReason.Busy, "the router is restarting");
                     if (!building.RouterActive) return RequestVerdict.No(RequestReason.AlreadyDone, "the router is off");
-                    return ctx.HasTargetPos ? Reach(ctx, ctx.TargetPos) : RequestVerdict.Ok();
+                    if (!ctx.HasTargetPos) return RequestVerdict.No(RequestReason.UnknownTarget, "router");
+                    return Reach(ctx, ctx.TargetPos);
                 case RemoteAction.VpnTake:
                 {
                     if (building == null) return RequestVerdict.No(RequestReason.UnknownTarget, "remote VPN " + r.Light);
@@ -424,11 +428,7 @@ namespace WTTG2MP.Core.Rules
                     if (r.Action == RemoteAction.VpnReturn) return RequestVerdict.Ok();
                     if (!Sane(r.Pos) || !Sane(r.Rot)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
                     if (r.Location >= ctx.LocationCount) return RequestVerdict.No(RequestReason.UnknownTarget, "location " + r.Location);
-                    if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");
-                    float dist = Interp.Vec3.Distance(ctx.GuardHead, r.Pos);
-                    if (dist > SensorReach)
-                        return RequestVerdict.No(RequestReason.TooFar, dist.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m");
-                    return RequestVerdict.Ok();
+                    return Reach(ctx, r.Pos, SensorReach);
                 }
             }
             return RequestVerdict.No(RequestReason.UnknownAction, null);

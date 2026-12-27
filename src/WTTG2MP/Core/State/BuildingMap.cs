@@ -296,34 +296,77 @@ namespace WTTG2MP.Core.State
 
         /// <summary>
         /// Keeps static camera icons (such as "Hall 8 (elevator end)") clear of WTTG2+'s moving elevator indicator on the
-        /// west shaft, shifting any vertically overlapping neighbour right if needed. Unused on the original game.
+        /// west shaft, re-solving each vertical component inside the narrowed map width so icons never overlap or stack
+        /// against the right edge (shrinking the step on crowded rows). Unused on the original game.
         /// </summary>
         public void ReserveWestShaft(List<MapCameraIcon> icons, float shaftWidth = ElevatorShaftStrip)
         {
-            if (icons == null || icons.Count == 0 || shaftWidth <= 0f) return;
+            if (icons == null || icons.Count == 0 || !IsFinite(shaftWidth) || shaftWidth <= 0f) return;
             float half = IconFootprint * 0.5f;
-            float minU = LabelWidth + shaftWidth + half;
-            float maxU = Math.Max(minU, Width - half);
-            var order = new List<int>(icons.Count);
-            for (int i = 0; i < icons.Count; i++) order.Add(i);
-            order.Sort((a, b) => icons[a].U.CompareTo(icons[b].U));
-            for (int k = 0; k < order.Count; k++)
+            float left = LabelWidth + shaftWidth + half;
+            float right = Width - half;
+            if (right < left)
             {
-                int i = order[k];
-                MapCameraIcon ic = icons[i];
-                float target = ic.U < minU ? minU : ic.U;
-                for (int j = 0; j < k; j++)
+                float mid = Math.Max(LabelWidth + shaftWidth, (LabelWidth + shaftWidth + Width) * 0.5f);
+                left = right = mid;
+            }
+            int n = icons.Count;
+            var rawU = new float[n];
+            var rawV = new float[n];
+            var byV = new List<int>(n);
+            for (int i = 0; i < n; i++)
+            {
+                if (!IsFinite(icons[i].U) || !IsFinite(icons[i].V)) continue;
+                rawU[i] = icons[i].U;
+                rawV[i] = icons[i].V;
+                byV.Add(i);
+            }
+            if (byV.Count == 0) return;
+            byV.Sort((a, b) =>
+            {
+                int c = rawV[a].CompareTo(rawV[b]);
+                return c != 0 ? c : CompareByU(icons, rawU, a, b);
+            });
+            int start = 0;
+            while (start < byV.Count)
+            {
+                int end = start + 1;
+                while (end < byV.Count && rawV[byV[end]] - rawV[byV[end - 1]] < IconFootprint) end++;
+                int count = end - start;
+                if (count == 1)
                 {
-                    MapCameraIcon prev = icons[order[j]];
-                    if (Math.Abs(ic.V - prev.V) < IconFootprint && target - prev.U < IconFootprint)
-                        target = prev.U + IconFootprint;
+                    int solo = byV[start];
+                    MapCameraIcon only = icons[solo];
+                    only.U = Math.Max(left, Math.Min(right, only.U));
+                    icons[solo] = only;
                 }
-                if (target > maxU) target = maxU;
-                if (target != ic.U)
+                else
                 {
-                    ic.U = target;
-                    icons[i] = ic;
+                    var run = byV.GetRange(start, count);
+                    var localU = new float[count];
+                    var localV = new float[count];
+                    var order = new List<int>(count);
+                    for (int k = 0; k < count; k++)
+                    {
+                        int id = run[k];
+                        localU[k] = rawU[id];
+                        localV[k] = rawV[id];
+                        order.Add(k);
+                    }
+                    order.Sort((a, b) => CompareByU(icons, rawU, run[a], run[b]));
+                    var noArea = new bool[count];
+                    float[] solved;
+                    double unusedCost;
+                    int unusedRelaxed;
+                    SolveRun(order, localU, localV, null, null, noArea, left, right, out solved, out unusedCost, out unusedRelaxed);
+                    for (int k = 0; k < count; k++)
+                    {
+                        MapCameraIcon ic = icons[run[k]];
+                        ic.U = solved[k];
+                        icons[run[k]] = ic;
+                    }
                 }
+                start = end;
             }
         }
 

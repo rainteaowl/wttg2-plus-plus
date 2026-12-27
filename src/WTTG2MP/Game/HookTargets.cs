@@ -47,6 +47,8 @@ namespace WTTG2MP.Game
                 typeof(SavePatches), "LoadGamePrefix", null));
             l.Add(Field(typeof(DataManager), "_dataLookUp", "replaced by an empty lookup for isolated worlds"));
             l.Add(Field(typeof(DataManager), "_gameFileName", "the save file (the smoke's untouched-save check)"));
+            l.Add(GameCompat.Plus ? Field(GameCompat.PlusMenuType, "Ins", "auto start: the title menu singleton")
+                : Field(typeof(TitleMainMenuHook), "Ins", "auto start: the title menu singleton"));
             l.Add(GameCompat.Plus ? Method(GameCompat.PlusMenuType, "DismissMenu", "auto start: the title menu goes away")
                 : Method(typeof(TitleMainMenuHook), "Dismiss", "auto start: the title menu goes away"));
             l.Add(Field(typeof(DataManager), "_continueFile", "set false for isolated worlds"));
@@ -247,6 +249,7 @@ namespace WTTG2MP.Game
                 foreach (string f in new[] { "Ins", "Code", "doorLocked", "numpad", "currentCodeCombo", "myKeypad" })
                     l.Add(PlusField("KeypadManager", f, "WTTG2+ P1: keypad state"));
                 l.Add(PlusProp("KeypadManager", "Owned", "WTTG2+ P1: keypad owned"));
+                l.Add(PlusProp("KeypadManager", "Locked", "WTTG2+ P1: keypad locked including grace window"));
                 foreach (string m in new[] { "BuyKeypad", "DevTriggerAction" })
                     l.Add(PlusMethod("KeypadManager", m, "WTTG2+ P1: keypad mirror and lock"));
                 l.Add(PlusMethod("KeypadLookup", "Unlock", "WTTG2+ P1: reset keypad display after refusal"));
@@ -276,11 +279,20 @@ namespace WTTG2MP.Game
                 l.Add(PlusField("DelfalcoBehaviour", "Ins", "WTTG2+ P1: hallway camera install waits for Delfalco"));
                 l.Add(PlusField("AppCreator", "SecCamsIconObject", "WTTG2+ P1: hallway camera install waits for the PC icon"));
                 l.Add(Property(typeof(FlashLightBehaviour), "getFlashlight", "WTTG2+ P1: strong flashlight upgrade"));
-                l.Add(EnumValue(typeof(HARDWARE_PRODUCTS), "STRONG_FLASHLIGHT", Mirror.BuildingObjects.StrongFlashlightProduct));
+                l.Add(CheckedEnum(typeof(HARDWARE_PRODUCTS), "STRONG_FLASHLIGHT", Mirror.BuildingObjects.StrongFlashlightProduct, "WTTG2+ P1: strong flashlight product id"));
 
                 foreach (string f in new[] { "currentlyOwnedVPNS", "currentRemoteVPN", "myData", "RemoteVPNWasPlaced", "RemoteVPNWasReturned" })
                     l.Add(Field(typeof(RemoteVPNManager), f, "WTTG2+ P1: remote VPN sync"));
-                l.Add(Property(typeof(RemoteVPNObject), "Placed", "WTTG2+ P1: remote VPN placed state"));
+                l.Add(new HookTarget
+                {
+                    Id = "RemoteVPNObject.Placed (setter)",
+                    Purpose = "WTTG2+ P1: remote VPN placed state",
+                    Resolve = () =>
+                    {
+                        PropertyInfo p = AccessTools.Property(typeof(RemoteVPNObject), "Placed");
+                        return p != null ? p.GetSetMethod(true) : null;
+                    },
+                });
                 foreach (string f in new[] { "myMeshRenderer", "myInteractionHook", "myLevel" })
                     l.Add(Field(typeof(RemoteVPNObject), f, "WTTG2+ P1: remote VPN object"));
                 l.Add(Field(typeof(RemoteVPNPlacementBehaviour), "remoteVPNObjectMeshRenderer", "WTTG2+ P1: remote VPN preview mesh"));
@@ -827,6 +839,24 @@ namespace WTTG2MP.Game
                     if (f == null) return null;
                     long v = Convert.ToInt64(f.GetValue(null));
                     if (v != expected) throw new InvalidOperationException("the game has " + v + ", Core AvatarMotion uses " + expected);
+                    return f;
+                },
+            };
+        }
+
+        /// <summary>An enum member of the game that must still have <paramref name="expected"/> as its value (not tied to the player model).</summary>
+        static HookTarget CheckedEnum(Type t, string name, byte expected, string purpose)
+        {
+            return new HookTarget
+            {
+                Id = t.Name + "." + name + " = " + expected,
+                Purpose = purpose,
+                Resolve = () =>
+                {
+                    FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.Static);
+                    if (f == null) return null;
+                    long v = Convert.ToInt64(f.GetValue(null));
+                    if (v != expected) throw new InvalidOperationException("the game has " + v + ", mod expects " + expected);
                     return f;
                 },
             };

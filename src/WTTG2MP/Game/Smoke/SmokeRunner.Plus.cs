@@ -159,10 +159,13 @@ namespace WTTG2MP.Game.Smoke
                 {
                     int expectedCode;
                     int.TryParse(line.Substring("smoke:building:keypad:".Length), out expectedCode);
+                    bool expectBlank = s.Mode != ModeId.Guard;
                     bool kpOk = false;
-                    IEnumerator kw = Wait(() => BuildingObjects.KeypadOwned() && BuildingObjects.KeypadDoorLocked() && BuildingObjects.KeypadCode() == expectedCode, 15f, r => kpOk = r);
+                    IEnumerator kw = Wait(() => BuildingObjects.KeypadOwned() && BuildingObjects.KeypadDoorLocked()
+                        && (expectBlank ? plugin.BuildingGuest != null && plugin.BuildingGuest.Target != null && plugin.BuildingGuest.Target.KeypadCode == -1 : BuildingObjects.KeypadCode() == expectedCode), 15f, r => kpOk = r);
                     while (kw.MoveNext()) yield return null;
-                    report.Add("guest_keypad_synced", kpOk, "owned=" + BuildingObjects.KeypadOwned() + " locked=" + BuildingObjects.KeypadDoorLocked() + " code=" + BuildingObjects.KeypadCode());
+                    report.Add("guest_keypad_synced", kpOk, "owned=" + BuildingObjects.KeypadOwned() + " locked=" + BuildingObjects.KeypadDoorLocked()
+                        + " targetCode=" + (plugin.BuildingGuest != null && plugin.BuildingGuest.Target != null ? plugin.BuildingGuest.Target.KeypadCode : -2));
                     s.SendChat("smoke:building:ack");
                 }
                 else if (line == "smoke:done") done = true;

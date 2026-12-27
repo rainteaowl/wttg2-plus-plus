@@ -25,6 +25,7 @@ namespace WTTG2MP.Game.Modes.Operator
         static readonly float[] Below = { 0f, 1f, 2f };
 
         readonly List<DistanceLOD> forced = new List<DistanceLOD>();
+        DistanceLOD[] cached;
         Vector3 at;
         bool standing;
 
@@ -81,13 +82,20 @@ namespace WTTG2MP.Game.Modes.Operator
             Release();
             standing = true;
             at = p;
-            foreach (DistanceLOD lod in Object.FindObjectsOfType<DistanceLOD>())
-                if (!lod.OverwriteCulling && Shows(lod, p))
+            if (cached == null) cached = Object.FindObjectsOfType<DistanceLOD>();
+            for (int i = 0; i < cached.Length; i++)
+            {
+                DistanceLOD lod = cached[i];
+                if (lod != null && !lod.OverwriteCulling && Shows(lod, p))
                 {
                     lod.OverwriteCulling = true;
                     forced.Add(lod);
                 }
+            }
         }
+
+        /// <summary>Drops the per-world DistanceLOD cache (call when leaving the console or world).</summary>
+        public void ClearCache() { cached = null; }
 
         /// <summary>Gives every forced group back to the game's culling.</summary>
         public void Release()

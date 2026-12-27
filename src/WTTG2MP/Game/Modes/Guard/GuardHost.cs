@@ -278,8 +278,7 @@ namespace WTTG2MP.Game.Modes.Guard
             double now = MpSession.Now;
             Vec3 head;
             bool hasHead = ghosts.TryPeerHead(out head);
-            bool hostBusy = StateManager.PlayerState == PLAYER_STATE.BUSY || roamController.Ins == null || !roamController.Ins.Active;
-            var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount, HostBusy = hostBusy };
+            var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount };
             ctx.HasTargetPos = BuildingObjects.HostTargetPos(r.Action, r.Light, out ctx.TargetPos);
             BuildingState building = GameCompat.Plus && Plugin.Instance.BuildingHost != null && Plugin.Instance.BuildingHost.HasWorld
                 ? Plugin.Instance.BuildingHost.Current : null;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using UnityEngine;
 using WTTG2MP.Core.Protocol;
 using WTTG2MP.Core.Rules;
@@ -105,7 +106,7 @@ namespace WTTG2MP.Game.Patches
                 if (string.IsNullOrEmpty(combo)) return false;
                 if (LookUp.Doors != null && LookUp.Doors.MainDoor != null && WorldObjects.IsOpen(LookUp.Doors.MainDoor)) return true;
                 int code = BuildingObjects.KeypadCode();
-                if (code >= 0 && code.ToString("D5") == combo)
+                if (code >= 0 && code.ToString("D5", CultureInfo.InvariantCulture) == combo)
                 {
                     BuildingObjects.ClearKeypadCombo();
                     Guard.Request(RemoteAction.KeypadLock, code);

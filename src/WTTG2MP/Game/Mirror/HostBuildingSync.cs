@@ -15,6 +15,7 @@ namespace WTTG2MP.Game.Mirror
     internal sealed class HostBuildingSync
     {
         readonly BuildingState state = new BuildingState();
+        readonly BuildingState wireState = new BuildingState();
         readonly BuildingStateSender sender = new BuildingStateSender();
         HostSession sendHost;
         Func<IMessage, bool> sendToHost;
@@ -103,9 +104,17 @@ namespace WTTG2MP.Game.Mirror
         public void Flush(MpSession s)
         {
             if (!GameCompat.Plus || !wasLive || s == null || !s.SendsWorld || !s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
+            BuildingState toSend = state;
+            if (s.Mode != ModeId.Guard)
+            {
+                // Only Guard mode needs the 5-digit keypad code (R162); blank it for other guests without changing the wire format.
+                wireState.CopyFrom(state);
+                wireState.KeypadCode = -1;
+                toSend = wireState;
+            }
             bool wasFull = sender.NeedsFull;
-            if (sender.Update(state, MpSession.Now, SendDelegate(s.Host)) && wasFull)
-                MpLog.Info("sent WTTG2+ building state: " + state.Summary());
+            if (sender.Update(toSend, MpSession.Now, SendDelegate(s.Host)) && wasFull)
+                MpLog.Info("sent WTTG2+ building state: " + toSend.Summary());
         }
     }
 }
