@@ -3172,12 +3172,15 @@ every console, the Assistant, the director's summary and the rival panel read). 
   question 3 default), leaving the close-up at t=0, and avoiding locking the button trigger when the current floor is
   pressed; single player (`!s.Active`) returns `true` and leaves the game's original method untouched. In Guard mode on
   a 1.17+ host, clicking a hallway call button (`CallToElevator.CallElevator`) or an interior floor button sends
-  `RemoteAction.ElevatorCall` / `RemoteAction.ElevatorRide` to the host. When the guard rides alone the host moves the
-  cabin without pulling the hacker's `roamController`; if both stand inside (`BuildingState.IsInsideElevator`), both
-  ride together (and `HostGuardRideElevator` leaves the host's close-up at t=0 so the exit tween cannot unlock the host
-  mid-ride). On the guest, `GuestBuildingMirror` parents `roamController` to the cabin while it moves if the guard is
-  inside, skips applying stale targets while disconnected, ends the ride immediately if guard control becomes blocked
-  mid-ride, and retries unlocking `roamController` once control and mod locks are free.
+  `RemoteAction.ElevatorCall` / `RemoteAction.ElevatorRide` to the host (`ElevatorCall` is refused with `Busy` while
+  the hacker is inside the cabin). When the guard rides alone the host moves the cabin without pulling the hacker's
+  `roamController`; if both stand inside (requiring `roamController.Ins.Active` and `PlayerState != BUSY`), both ride
+  together, and the host re-asserts its movement lock while riding in case a deferred close-up exit tween calls
+  `SetMasterLock(false)`. On the guest, `GuestBuildingMirror` parents `roamController` to the cabin while it moves if
+  the guard is inside, mirrors `ForceLock` on `myClose` while moving (exiting any open/entering close-up), keeps the
+  cabin parent while moving even if guard control becomes blocked (unparenting only on stop, disconnect or elevator
+  gone and deferring unlock via `pendingGuestUnlock`), skips applying stale targets while disconnected, and ticks
+  pending close-up/unlock work even before the first state arrives.
 - **Keypad, killed lights, items and deliveries.** The guest mirrors `KeypadManager` (`BuyKeypad`, `Code`, `DevTriggerAction`,
   clearing `currentCodeCombo` when locked), `LightTrigger.KILLLIGHT` (killed switches are also marked busy in
   `WorldObjects.Read`), `SulphurPackageObject`, `RouterBehaviour` (with `RouterBehaviour.Update` added to the guest
@@ -3189,14 +3192,18 @@ every console, the Assistant, the director's summary and the rival panel read). 
   keypad code, lock changes and router jams so the guard knows the current code without opening the PC. Guard clicks on
   the keypad, router and remote VPNs go through the host (`RemoteAction.KeypadLock`, `RouterToggle`, `RouterRestart`,
   `VpnTake`, `VpnPlace`, `VpnReturn`) when connected to a 1.17+ host (`WelcomeMsg.HostProtoMinor >= 17`, falling back
-  to the previous local behaviour on older hosts); tarot pulls stay hacker-only (R147), and non-Guard mirror guests
-  (`GhostTest`) cannot mutate these locally either. Placed remote VPN occupancy is synced across `VPNVolume`s, though
-  per-room VPN currency/GodSpot rolls remain local to each instance (known P1 limitation: only the host generates coins).
+  to the previous local behaviour on older hosts); if a host reports a VPN as `VpnWhere.Guard` that the guest does not
+  carry with no pickup pending, `GuestBuildingMirror` reconciles by sending `RemoteAction.VpnReturn` (rate-limited).
+  Tarot pulls stay hacker-only (R147), and non-Guard mirror guests (`GhostTest`) cannot mutate these locally either.
+  Placed remote VPN occupancy is synced across `VPNVolume`s, though per-room VPN currency/GodSpot rolls remain local to
+  each instance (known P1 limitation: only the host generates coins).
 - **Cameras, map and anomalies.** `CameraTable.Defaults` stays at 27 cameras on the original game. When the host has
-  `GameFeatures.Elevator`, `OperatorGuest` adds a dynamic `Elevator` camera on page `Floors` whose Y and floor track the
-  interpolated cabin (`FeedRig.UpdateAnchor`, with `ElevatorFloor` always derived from cabin Y so thumbnail LODs refresh
-  at the destination floor), and `OperatorConsole` draws a clickable elevator cabin indicator on the west shaft of the
-  building map (`BuildingMapLayout.ReserveWestShaft` keeps static icons such as `Hall 8 (elevator end)` clear of it).
+  `GameFeatures.Elevator` (and `Welcome.HostProtoMinor >= 17` for a guest), `OperatorGuest` adds a dynamic `Elevator`
+  camera on page `Floors` whose Y and floor track the interpolated cabin (`FeedRig.UpdateAnchor`, reusing cached
+  `DistanceLOD`/`LightFadeLOD` arrays from `Build`, with `ElevatorFloor` always derived from cabin Y so thumbnail LODs
+  refresh at the destination floor), and `OperatorConsole` draws a clickable elevator cabin indicator on the west shaft
+  of the building map (`BuildingMapLayout.ReserveWestShaft` keeps static icons such as `Hall 8 (elevator end)` clear of
+  it).
   For Operator + anomalies, both `AnomalyHost` (`AnomalyWorld.TargetActive`, with cached `PropResolver` lookups) and
   `AnomalyStage` skip or void targets whose scene object is inactive (such as `coffeeTable` while WTTG2+'s Christmas
   event is active), bypassing only targets hidden exclusively by WTTG2+'s six hallway roots while the host is riding the

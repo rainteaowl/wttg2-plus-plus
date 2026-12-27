@@ -347,6 +347,8 @@ namespace WTTG2MP.Core.Rules
                     if (!BuildingState.IsElevatorFloor(r.Light)) return RequestVerdict.No(RequestReason.UnknownTarget, "floor " + r.Light);
                     if (building.ElevatorMoving) return RequestVerdict.No(RequestReason.Busy, "the elevator is moving");
                     if (building.ElevatorFloor == r.Light) return RequestVerdict.No(RequestReason.AlreadyDone, "already on floor " + r.Light);
+                    if (r.Action == RemoteAction.ElevatorCall && (building.ElevatorRider & ElevatorRider.Host) != 0)
+                        return RequestVerdict.No(RequestReason.Busy, "the hacker is in the elevator");
                     if (r.Action == RemoteAction.ElevatorRide)
                     {
                         if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");

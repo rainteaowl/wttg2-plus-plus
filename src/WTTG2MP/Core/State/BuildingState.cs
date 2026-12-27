@@ -207,6 +207,7 @@ namespace WTTG2MP.Core.State
         public void CopyFrom(BuildingState o)
         {
             if (o == null) throw new ArgumentNullException("o");
+            if (ReferenceEquals(this, o)) return;
             ElevatorPresent = o.ElevatorPresent;
             ElevatorInteractive = o.ElevatorInteractive;
             ElevatorFloor = o.ElevatorFloor;

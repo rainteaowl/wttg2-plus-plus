@@ -124,9 +124,9 @@ namespace WTTG2MP.Core.State
         {
             if (n == null) return;
             BuildingState o = lastBuilding;
-            lastBuilding = n.Clone();
             if (o == null)
             {
+                lastBuilding = n.Clone();
                 if (n.KeypadOwned && n.KeypadCode >= 0)
                     Add("Keypad active (code " + n.KeypadCode.ToString("D5", CultureInfo.InvariantCulture) + ")", false);
                 return;
@@ -142,6 +142,7 @@ namespace WTTG2MP.Core.State
             else if (n.RouterOwned && !n.RouterJammed && o.RouterJammed) Add("The router is back online", false);
             if (n.SecCamOwned && !o.SecCamOwned) Add("Hallway security camera installed", false);
             if (n.StrongFlashlightOwned && !o.StrongFlashlightOwned) Add("Strong flashlight unlocked", false);
+            o.CopyFrom(n);
         }
 
         static string Coins(float c) { return c.ToString("0", CultureInfo.InvariantCulture); }

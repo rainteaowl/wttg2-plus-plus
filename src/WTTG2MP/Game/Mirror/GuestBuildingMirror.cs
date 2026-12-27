@@ -1,5 +1,6 @@
 using System;
 using WTTG2MP.Core.Protocol;
+using WTTG2MP.Core.Rules;
 using WTTG2MP.Core.State;
 
 namespace WTTG2MP.Game.Mirror
@@ -11,12 +12,16 @@ namespace WTTG2MP.Game.Mirror
     /// </summary>
     internal sealed class GuestBuildingMirror
     {
+        const double OrphanVpnReturnInterval = 2.0;
+
         BuildingState target;
         bool targetFull;
+        bool discreteDirty;
         bool wasLive;
         bool guestRiding;
         int pendingVpnTake = -1;
         double pendingVpnAt = -100;
+        double lastOrphanVpnReturnAt = -100;
         int errors;
 
         public BuildingState Target { get { return target; } }
@@ -29,12 +34,14 @@ namespace WTTG2MP.Game.Mirror
         {
             pendingVpnTake = slot;
             pendingVpnAt = MpSession.Now;
+            discreteDirty = true;
         }
 
         public bool Handle(IMessage msg)
         {
             var b = msg as BuildingStateMsg;
             if (b == null) return false;
+            if (b.Full || target == null || !target.DiscreteSameAs(b.State)) discreteDirty = true;
             target = b.State;
             if (b.Full) targetFull = true;
             received++;
@@ -45,10 +52,13 @@ namespace WTTG2MP.Game.Mirror
         public void Reset()
         {
             BuildingObjects.EndGuestRide(ref guestRiding);
+            BuildingObjects.ResetGuestState();
             BuildingObjects.GuestDropCarriedVpn();
             target = null;
             targetFull = false;
+            discreteDirty = false;
             pendingVpnTake = -1;
+            lastOrphanVpnReturnAt = -100;
         }
 
         public void Update(MpSession s, GuestMirror mirror)
@@ -77,19 +87,23 @@ namespace WTTG2MP.Game.Mirror
                 // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride,
                 // and do not apply stale targets (which may still have ElevatorMoving == true).
                 BuildingObjects.EndGuestRide(ref guestRiding);
+                BuildingObjects.ReleaseGuestElevatorCloseLock();
                 BuildingObjects.TickGuestPending(guestRiding);
                 return;
             }
             if (pendingVpnTake >= 0 && MpSession.Now - pendingVpnAt > 6.0) pendingVpnTake = -1;
+            BuildingObjects.TickGuestPending(guestRiding);
             if (target == null) return;
 
             bool full = targetFull;
+            bool dirty = discreteDirty;
             targetFull = false;
+            discreteDirty = false;
             bool guardMode = s.Role == Role.Guest && s.Mode == ModeId.Guard;
             Replay.Begin();
             try
             {
-                BuildingObjects.Apply(target, full, guardMode, ref guestRiding, ref pendingVpnTake);
+                BuildingObjects.Apply(target, full, dirty, guardMode, ref guestRiding, ref pendingVpnTake);
             }
             catch (Exception e)
             {
@@ -99,6 +113,26 @@ namespace WTTG2MP.Game.Mirror
             finally
             {
                 Replay.End();
+            }
+
+            // Reconcile an orphaned VPN marked as carried by the guard on the host after pendingVpnTake expired or was cleared.
+            if (guardMode)
+            {
+                int hostGuardVpn = target.GuardVpnSlot();
+                if (hostGuardVpn >= 0 && pendingVpnTake != hostGuardVpn)
+                {
+                    int localCarried = BuildingObjects.VpnSlotOf(BuildingObjects.CarriedVpn());
+                    if (localCarried != hostGuardVpn && MpSession.Now - lastOrphanVpnReturnAt >= OrphanVpnReturnInterval)
+                    {
+                        Modes.Guard.GuardGuest guard = Plugin.Instance != null ? Plugin.Instance.GuardGuest : null;
+                        if (guard != null && !guard.Tracker.IsOpen(RemoteAction.VpnTake) && !guard.Tracker.IsOpen(RemoteAction.VpnReturn))
+                        {
+                            lastOrphanVpnReturnAt = MpSession.Now;
+                            MpLog.Info("vpn: host shows slot " + hostGuardVpn + " carried by guard without local carry; sending VpnReturn");
+                            guard.Request(RemoteAction.VpnReturn, hostGuardVpn);
+                        }
+                    }
+                }
             }
         }
     }

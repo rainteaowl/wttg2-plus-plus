@@ -24,7 +24,8 @@ namespace WTTG2MP.Game.Mirror
 
         // Elevator
         static Type elevType, callType, closeType, soundType;
-        static FieldInfo elevIns, elevObj, elevDoor, elevFloor, elevElevating, elevRiding, elevClose;
+        static FieldInfo elevIns, elevObj, elevDoor, elevFloor, elevRiding, elevClose;
+        static AccessTools.FieldRef<bool> elevElevatingRef;
         static FieldInfo[] elevImpostors;
         static FieldInfo callFloor, sndStart, sndDing, closeInteractLock, closeIsCloseUp;
         static MethodInfo elevOpenDoor, elevCloseDoor, elevStartSeq, elevCall, closeLeave, closeSetCam, closeHookGet;
@@ -33,17 +34,18 @@ namespace WTTG2MP.Game.Mirror
         // Keypad
         static Type keypadType, keypadLookupType;
         static FieldInfo kpIns, kpCode, kpDoorLocked, kpNumpad, kpCombo, kpLookup;
-        static PropertyInfo kpOwnedProp;
+        static Func<bool> kpOwnedGet;
         static MethodInfo kpBuy, kpDevTrigger, kpLookupUnlock;
 
         // Killed lights (lightSwitch01..05 -> ElectricLightManager.LIGHT_LOC: BED=0, CLOSET=1, KITCHEN=3, BATHROOM=4, COMPUTER=2)
         static readonly int[] AptSwitchLightLoc = { 0, 1, 3, 4, 2 };
         static MethodInfo lightKill;
-        static FieldInfo lightBeforeForceOff;
+        static AccessTools.FieldRef<InteractiveLight, bool> lightBeforeForceOffRef;
 
         // Sulphur
         static Type sulphurInvType, sulphurPkgType;
-        static FieldInfo sulphurAmount, sulphurPkgIns;
+        static AccessTools.FieldRef<int> sulphurAmountRef;
+        static FieldInfo sulphurPkgIns;
         static MethodInfo sulphurUpdate;
 
         // Router
@@ -55,19 +57,28 @@ namespace WTTG2MP.Game.Mirror
 
         // Tarot
         static Type tarotBehType, tarotAnimType, tarotRefillType;
-        static FieldInfo tarotIns, tarotOwned, tarotOnTable, tarotAnimIns, tarotCurCard, tarotCards;
+        static FieldInfo tarotIns, tarotAnimIns, tarotCards;
+        static AccessTools.FieldRef<bool> tarotOwnedRef, tarotOnTableRef;
+        static AccessTools.FieldRef<int> tarotCurCardRef;
         static MethodInfo tarotMoveMe, tarotRefill;
 
         // Hallway security camera
         static Type camHookType;
-        static FieldInfo camHookBought;
+        static AccessTools.FieldRef<bool> camHookBoughtRef;
         static MethodInfo camHookInstall;
 
         // Strong flashlight
         static PropertyInfo flashLightGet;
 
         // Remote VPNs (WTTG2+ fields/properties)
-        static FieldInfo vpnOwnedList, vpnCurrent, vpnData, vpnMesh, vpnHook, vpnLevel, vpnPreviewMesh, vpnVolList;
+        static AccessTools.FieldRef<RemoteVPNManager, List<RemoteVPNObject>> vpnOwnedListRef;
+        static AccessTools.FieldRef<RemoteVPNManager, RemoteVPNObject> vpnCurrentRef;
+        static AccessTools.FieldRef<RemoteVPNManager, RemoteVPNManagerData> vpnDataRef;
+        static AccessTools.FieldRef<RemoteVPNObject, MeshRenderer> vpnMeshRef;
+        static AccessTools.FieldRef<RemoteVPNObject, InteractionHook> vpnHookRef;
+        static AccessTools.FieldRef<RemoteVPNObject, int> vpnLevelRef;
+        static AccessTools.FieldRef<RemoteVPNPlacementBehaviour, MeshRenderer> vpnPreviewMeshRef;
+        static AccessTools.FieldRef<VPNVolume, List<RemoteVPNObject>> vpnVolListRef;
         static FieldInfo vpnPlacedEvt, vpnReturnedEvt;
         static PropertyInfo vpnPlacedProp;
         static MethodInfo vpnTake, vpnVolClear;
@@ -89,6 +100,10 @@ namespace WTTG2MP.Game.Mirror
         static int guestRidingStartedFrame;
         static bool pendingLeaveCloseUp;
         static bool pendingGuestUnlock;
+        static object lastGuestElevIns;
+        static int lastGuestElevFloor = -1;
+        static int lastGuestCloseFloor = -1;
+        static bool guestCloseLocked;
 
         static readonly Vector3 RouterPos = new Vector3(-5.66f, 39.1f, -1.93f);
         static readonly Vector3 RouterRot = new Vector3(0f, -86f, 0f);
@@ -98,6 +113,16 @@ namespace WTTG2MP.Game.Mirror
         static readonly Vector3 TarotScale = new Vector3(0.3f, 0.3f, 0.3f);
 
         static BuildingObjects() { EnsureBound(); }
+
+        static AccessTools.FieldRef<T, F> TryFieldRef<T, F>(string name) where T : class
+        {
+            return AccessTools.Field(typeof(T), name) != null ? AccessTools.FieldRefAccess<T, F>(name) : null;
+        }
+
+        static AccessTools.FieldRef<F> TryStaticFieldRef<F>(FieldInfo f)
+        {
+            return f != null ? AccessTools.StaticFieldRefAccess<F>(f) : null;
+        }
 
         static void EnsureBound()
         {
@@ -114,7 +139,7 @@ namespace WTTG2MP.Game.Mirror
                 elevObj = AccessTools.Field(elevType, "myElevator");
                 elevDoor = AccessTools.Field(elevType, "myDoor");
                 elevFloor = AccessTools.Field(elevType, "WhereIAm");
-                elevElevating = AccessTools.Field(elevType, "Elevating");
+                elevElevatingRef = TryStaticFieldRef<bool>(AccessTools.Field(elevType, "Elevating"));
                 elevRiding = AccessTools.Field(elevType, "iAmRiding");
                 elevClose = AccessTools.Field(elevType, "myClose");
                 elevImpostors = new[]
@@ -158,18 +183,20 @@ namespace WTTG2MP.Game.Mirror
                 kpNumpad = AccessTools.Field(keypadType, "numpad");
                 kpCombo = AccessTools.Field(keypadType, "currentCodeCombo");
                 kpLookup = AccessTools.Field(keypadType, "myKeypad");
-                kpOwnedProp = AccessTools.Property(keypadType, "Owned");
+                PropertyInfo kpOwnedProp = AccessTools.Property(keypadType, "Owned");
+                MethodInfo kpOwnedGetter = kpOwnedProp != null ? kpOwnedProp.GetGetMethod(true) : null;
+                kpOwnedGet = kpOwnedGetter != null ? Delegate.CreateDelegate(typeof(Func<bool>), kpOwnedGetter, false) as Func<bool> : null;
                 kpBuy = AccessTools.Method(keypadType, "BuyKeypad");
                 kpDevTrigger = AccessTools.Method(keypadType, "DevTriggerAction");
             }
             if (keypadLookupType != null) kpLookupUnlock = AccessTools.Method(keypadLookupType, "Unlock");
 
             lightKill = AccessTools.Method(typeof(LightTrigger), "KILLLIGHT");
-            lightBeforeForceOff = AccessTools.Field(typeof(InteractiveLight), "beforeForceOff");
+            lightBeforeForceOffRef = TryFieldRef<InteractiveLight, bool>("beforeForceOff");
 
             sulphurInvType = GameCompat.TypeOf("SulphurInventory");
             sulphurPkgType = GameCompat.TypeOf("SulphurPackageObject");
-            if (sulphurInvType != null) sulphurAmount = AccessTools.Field(sulphurInvType, "SulphurAmount");
+            if (sulphurInvType != null) sulphurAmountRef = TryStaticFieldRef<int>(AccessTools.Field(sulphurInvType, "SulphurAmount"));
             if (sulphurPkgType != null)
             {
                 sulphurPkgIns = AccessTools.Field(sulphurPkgType, "Ins");
@@ -208,14 +235,14 @@ namespace WTTG2MP.Game.Mirror
             if (tarotBehType != null)
             {
                 tarotIns = AccessTools.Field(tarotBehType, "Ins");
-                tarotOwned = AccessTools.Field(tarotBehType, "Owned");
-                tarotOnTable = AccessTools.Field(tarotBehType, "CardsOnTable");
+                tarotOwnedRef = TryStaticFieldRef<bool>(AccessTools.Field(tarotBehType, "Owned"));
+                tarotOnTableRef = TryStaticFieldRef<bool>(AccessTools.Field(tarotBehType, "CardsOnTable"));
                 tarotMoveMe = AccessTools.Method(tarotBehType, "MoveMe");
             }
             if (tarotAnimType != null)
             {
                 tarotAnimIns = AccessTools.Field(tarotAnimType, "Ins");
-                tarotCurCard = AccessTools.Field(tarotAnimType, "currentCard");
+                tarotCurCardRef = TryStaticFieldRef<int>(AccessTools.Field(tarotAnimType, "currentCard"));
                 tarotCards = AccessTools.Field(tarotAnimType, "cards");
             }
             if (tarotRefillType != null) tarotRefill = AccessTools.Method(tarotRefillType, "RefillCards");
@@ -223,24 +250,24 @@ namespace WTTG2MP.Game.Mirror
             camHookType = GameCompat.TypeOf("CamHookBehaviour");
             if (camHookType != null)
             {
-                camHookBought = AccessTools.Field(camHookType, "BoughtCameras");
+                camHookBoughtRef = TryStaticFieldRef<bool>(AccessTools.Field(camHookType, "BoughtCameras"));
                 camHookInstall = AccessTools.Method(camHookType, "InstallCamera");
             }
 
             flashLightGet = AccessTools.Property(typeof(FlashLightBehaviour), "getFlashlight");
 
-            vpnOwnedList = AccessTools.Field(typeof(RemoteVPNManager), "currentlyOwnedVPNS");
-            vpnCurrent = AccessTools.Field(typeof(RemoteVPNManager), "currentRemoteVPN");
-            vpnData = AccessTools.Field(typeof(RemoteVPNManager), "myData");
+            vpnOwnedListRef = TryFieldRef<RemoteVPNManager, List<RemoteVPNObject>>("currentlyOwnedVPNS");
+            vpnCurrentRef = TryFieldRef<RemoteVPNManager, RemoteVPNObject>("currentRemoteVPN");
+            vpnDataRef = TryFieldRef<RemoteVPNManager, RemoteVPNManagerData>("myData");
             vpnPlacedEvt = AccessTools.Field(typeof(RemoteVPNManager), "RemoteVPNWasPlaced");
             vpnReturnedEvt = AccessTools.Field(typeof(RemoteVPNManager), "RemoteVPNWasReturned");
             vpnPlacedProp = AccessTools.Property(typeof(RemoteVPNObject), "Placed");
-            vpnMesh = AccessTools.Field(typeof(RemoteVPNObject), "myMeshRenderer");
-            vpnHook = AccessTools.Field(typeof(RemoteVPNObject), "myInteractionHook");
-            vpnLevel = AccessTools.Field(typeof(RemoteVPNObject), "myLevel");
+            vpnMeshRef = TryFieldRef<RemoteVPNObject, MeshRenderer>("myMeshRenderer");
+            vpnHookRef = TryFieldRef<RemoteVPNObject, InteractionHook>("myInteractionHook");
+            vpnLevelRef = TryFieldRef<RemoteVPNObject, int>("myLevel");
             vpnTake = AccessTools.Method(typeof(RemoteVPNObject), "enterPlacementMode");
-            vpnPreviewMesh = AccessTools.Field(typeof(RemoteVPNPlacementBehaviour), "remoteVPNObjectMeshRenderer");
-            vpnVolList = AccessTools.Field(typeof(VPNVolume), "currentPlacedRemoteVPNS");
+            vpnPreviewMeshRef = TryFieldRef<RemoteVPNPlacementBehaviour, MeshRenderer>("remoteVPNObjectMeshRenderer");
+            vpnVolListRef = TryFieldRef<VPNVolume, List<RemoteVPNObject>>("currentPlacedRemoteVPNS");
             vpnVolClear = AccessTools.Method(typeof(VPNVolume), "clearRemoteVPNFromList");
         }
 
@@ -260,6 +287,29 @@ namespace WTTG2MP.Game.Mirror
             guestRidingStartedFrame = 0;
             pendingLeaveCloseUp = false;
             pendingGuestUnlock = false;
+            lastGuestElevIns = null;
+            lastGuestElevFloor = -1;
+            lastGuestCloseFloor = -1;
+            guestCloseLocked = false;
+        }
+
+        public static void ReleaseGuestElevatorCloseLock()
+        {
+            if (!guestCloseLocked) return;
+            guestCloseLocked = false;
+            if (!GameCompat.Plus) return;
+            EnsureBound();
+            object close = ElevatorClose(ElevatorIns());
+            var hook = close != null && closeHookGet != null ? closeHookGet.Invoke(close, null) as InteractionHook : null;
+            if (hook != null) hook.ForceLock = false;
+        }
+
+        public static void ResetGuestState()
+        {
+            ReleaseGuestElevatorCloseLock();
+            lastGuestElevIns = null;
+            lastGuestElevFloor = -1;
+            lastGuestCloseFloor = -1;
         }
 
         public static void ScanScene()
@@ -293,13 +343,17 @@ namespace WTTG2MP.Game.Mirror
         static GameObject ElevatorDoorGo(object ins) { return ins != null && elevDoor != null ? elevDoor.GetValue(ins) as GameObject : null; }
         static object ElevatorClose(object ins) { return ins != null && elevClose != null ? LiveObj(elevClose.GetValue(ins)) : null; }
         public static int ElevatorFloor() { object ins = ElevatorIns(); return ins != null && elevFloor != null ? (int)elevFloor.GetValue(ins) : 8; }
-        static bool RawElevating() { EnsureBound(); return elevElevating != null && (bool)elevElevating.GetValue(null); }
+        static bool RawElevating() { EnsureBound(); return elevElevatingRef != null && elevElevatingRef(); }
+
+        static bool HostIsRidingElevator(object ins)
+        {
+            return ins != null && elevRiding != null && (bool)elevRiding.GetValue(ins);
+        }
 
         /// <summary>Host: the hacker is currently riding inside the elevator (WTTG2+ hides the six hallway roots mid-ride).</summary>
         public static bool HostIsRidingElevator()
         {
-            object ins = ElevatorIns();
-            return ins != null && elevRiding != null && (bool)elevRiding.GetValue(ins);
+            return HostIsRidingElevator(ElevatorIns());
         }
 
         static void PlaySnd(FieldInfo f, float delay = 0f)
@@ -436,6 +490,10 @@ namespace WTTG2MP.Game.Mirror
             object ins = ElevatorIns();
             if (ins == null || elevCall == null || ElevatorClose(ins) == null) throw new InvalidOperationException("elevator is not interactive");
             if (HostIsElevatorMoving() || ElevatorFloor() == floor) return;
+            GameObject elev = ElevatorGo();
+            if (HostIsRidingElevator(ins) || (elev != null && roamController.Ins != null
+                && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y)))
+                return;
             NotifyHostCall(floor);
             elevCall.Invoke(ins, new object[] { floor });
         }
@@ -471,6 +529,8 @@ namespace WTTG2MP.Game.Mirror
                     return;
                 }
                 bool hostInside = roamController.Ins != null
+                    && roamController.Ins.Active
+                    && StateManager.PlayerState != PLAYER_STATE.BUSY
                     && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), cab.transform.position.y);
                 if (hostInside && elevStartSeq != null)
                 {
@@ -530,7 +590,7 @@ namespace WTTG2MP.Game.Mirror
         // ---- Keypad helpers
 
         static object KeypadIns() { EnsureBound(); return LiveObj(kpIns != null ? kpIns.GetValue(null) : null); }
-        public static bool KeypadOwned() { EnsureBound(); return kpOwnedProp != null && (bool)kpOwnedProp.GetValue(null, null); }
+        public static bool KeypadOwned() { EnsureBound(); return kpOwnedGet != null && kpOwnedGet(); }
         public static int KeypadCode() { object ins = KeypadIns(); return ins != null && kpCode != null ? (int)kpCode.GetValue(ins) : -1; }
         public static bool KeypadDoorLocked() { object ins = KeypadIns(); return ins != null && kpDoorLocked != null && (bool)kpDoorLocked.GetValue(ins); }
         public static string KeypadCombo() { object ins = KeypadIns(); return ins != null && kpCombo != null ? kpCombo.GetValue(ins) as string ?? "" : ""; }
@@ -581,14 +641,14 @@ namespace WTTG2MP.Game.Mirror
         {
             EnsureBound();
             RemoteVPNManager m = VpnManager;
-            return m != null && vpnOwnedList != null ? vpnOwnedList.GetValue(m) as List<RemoteVPNObject> : null;
+            return m != null && vpnOwnedListRef != null ? vpnOwnedListRef(m) : null;
         }
 
         public static RemoteVPNObject CarriedVpn()
         {
             EnsureBound();
             RemoteVPNManager m = VpnManager;
-            return m != null && vpnCurrent != null ? vpnCurrent.GetValue(m) as RemoteVPNObject : null;
+            return m != null && vpnCurrentRef != null ? vpnCurrentRef(m) : null;
         }
 
         public static int VpnSlotOf(RemoteVPNObject vpn)
@@ -597,11 +657,11 @@ namespace WTTG2MP.Game.Mirror
             return l != null && vpn != null ? l.IndexOf(vpn) : -1;
         }
 
-        static bool VpnPlaced(RemoteVPNObject vpn) { return vpn != null && vpnPlacedProp != null && (bool)vpnPlacedProp.GetValue(vpn, null); }
-        static byte VpnLevel(RemoteVPNObject vpn) { return vpn != null && vpnLevel != null ? (byte)Mathf.Clamp((int)vpnLevel.GetValue(vpn), 1, 3) : (byte)1; }
+        static bool VpnPlaced(RemoteVPNObject vpn) { return vpn != null && vpn.Placed; }
+        static byte VpnLevel(RemoteVPNObject vpn) { return vpn != null && vpnLevelRef != null ? (byte)Mathf.Clamp(vpnLevelRef(vpn), 1, 3) : (byte)1; }
         static bool VpnMeshShown(RemoteVPNObject vpn)
         {
-            MeshRenderer mr = vpn != null && vpnMesh != null ? vpnMesh.GetValue(vpn) as MeshRenderer : null;
+            MeshRenderer mr = vpn != null && vpnMeshRef != null ? vpnMeshRef(vpn) : null;
             return mr != null && mr.enabled;
         }
 
@@ -613,7 +673,7 @@ namespace WTTG2MP.Game.Mirror
             {
                 VPNVolume vol = vols[i];
                 if (vol == null) continue;
-                var list = vpnVolList != null ? vpnVolList.GetValue(vol) as List<RemoteVPNObject> : null;
+                List<RemoteVPNObject> list = vpnVolListRef != null ? vpnVolListRef(vol) : null;
                 if (list == null || list.Contains(vpn)) vpnVolClear.Invoke(vol, new object[] { vpn });
             }
         }
@@ -621,7 +681,7 @@ namespace WTTG2MP.Game.Mirror
         static void RemoveVpnHashFromData(Vector3 pos)
         {
             RemoteVPNManager m = VpnManager;
-            var d = m != null && vpnData != null ? vpnData.GetValue(m) as RemoteVPNManagerData : null;
+            RemoteVPNManagerData d = m != null && vpnDataRef != null ? vpnDataRef(m) : null;
             if (d != null && d.CurrentlyPlacedRemoteVPNs != null)
                 d.CurrentlyPlacedRemoteVPNs.Remove(pos.GetHashCode());
         }
@@ -632,9 +692,9 @@ namespace WTTG2MP.Game.Mirror
             DetachFromVpnVolumes(vpn);
             RemoveVpnHashFromData(vpn.transform.position);
             if (vpnPlacedProp != null) vpnPlacedProp.SetValue(vpn, false, null);
-            MeshRenderer mr = vpnMesh != null ? vpnMesh.GetValue(vpn) as MeshRenderer : null;
+            MeshRenderer mr = vpnMeshRef != null ? vpnMeshRef(vpn) : null;
             if (mr != null) mr.enabled = false;
-            InteractionHook hook = vpnHook != null ? vpnHook.GetValue(vpn) as InteractionHook : null;
+            InteractionHook hook = vpnHookRef != null ? vpnHookRef(vpn) : null;
             if (hook != null) hook.ForceLock = true;
         }
 
@@ -654,7 +714,7 @@ namespace WTTG2MP.Game.Mirror
             RemoteVPNManager m = VpnManager;
             if (VpnPlaced(vpn) && m != null)
             {
-                var d = vpnData != null ? vpnData.GetValue(m) as RemoteVPNManagerData : null;
+                RemoteVPNManagerData d = vpnDataRef != null ? vpnDataRef(m) : null;
                 if (d != null && d.CurrentlyPlacedRemoteVPNs != null)
                 {
                     d.CurrentlyPlacedRemoteVPNs.Remove(vpn.transform.position.GetHashCode());
@@ -673,7 +733,7 @@ namespace WTTG2MP.Game.Mirror
             RemoteVPNManager m = VpnManager;
             if (m != null)
             {
-                var d = vpnData != null ? vpnData.GetValue(m) as RemoteVPNManagerData : null;
+                RemoteVPNManagerData d = vpnDataRef != null ? vpnDataRef(m) : null;
                 if (d != null && d.CurrentlyPlacedRemoteVPNs != null)
                 {
                     d.CurrentlyPlacedRemoteVPNs[vpn.transform.position.GetHashCode()] = SerTrans.Convert(vpn.transform.position, vpn.transform.rotation.eulerAngles);
@@ -691,9 +751,10 @@ namespace WTTG2MP.Game.Mirror
 
         static void HideGuestVpnUi()
         {
-            UIInventoryManager.HideRemoteVPN();
+            if (LookUp.PlayerUI != null && LookUp.PlayerUI.RemoteVPNIcon != null)
+                UIInventoryManager.HideRemoteVPN();
             RemoteVPNPlacementBehaviour p = UnityEngine.Object.FindObjectOfType<RemoteVPNPlacementBehaviour>();
-            MeshRenderer mr = p != null && vpnPreviewMesh != null ? vpnPreviewMesh.GetValue(p) as MeshRenderer : null;
+            MeshRenderer mr = p != null && vpnPreviewMeshRef != null ? vpnPreviewMeshRef(p) : null;
             if (mr != null) mr.enabled = false;
         }
 
@@ -702,8 +763,9 @@ namespace WTTG2MP.Game.Mirror
             if (!GameCompat.Plus) return;
             EnsureBound();
             RemoteVPNManager m = VpnManager;
-            if (m == null) return;
-            if (vpnCurrent != null) vpnCurrent.SetValue(m, null);
+            bool carrying = m != null && CarriedVpn() != null;
+            if (!carrying && StateManager.PlayerState != PLAYER_STATE.REMOTE_VPN_PLACEMENT) return;
+            if (m != null && vpnCurrentRef != null) vpnCurrentRef(m) = null;
             if (StateManager.PlayerState == PLAYER_STATE.REMOTE_VPN_PLACEMENT) StateManager.PlayerState = PLAYER_STATE.ROAMING;
             HideGuestVpnUi();
         }
@@ -711,9 +773,10 @@ namespace WTTG2MP.Game.Mirror
         public static void GuestStillCarriesVpn()
         {
             if (CarriedVpn() == null) return;
-            UIInventoryManager.ShowRemoteVPN();
+            if (LookUp.PlayerUI != null && LookUp.PlayerUI.RemoteVPNIcon != null)
+                UIInventoryManager.ShowRemoteVPN();
             RemoteVPNPlacementBehaviour p = UnityEngine.Object.FindObjectOfType<RemoteVPNPlacementBehaviour>();
-            MeshRenderer mr = p != null && vpnPreviewMesh != null ? vpnPreviewMesh.GetValue(p) as MeshRenderer : null;
+            MeshRenderer mr = p != null && vpnPreviewMeshRef != null ? vpnPreviewMeshRef(p) : null;
             if (mr != null) mr.enabled = true;
         }
 
@@ -766,9 +829,13 @@ namespace WTTG2MP.Game.Mirror
                 s.ElevatorImpostorMask = mask;
 
                 ElevatorRider rider = ElevatorRider.None;
-                bool hostRiding = (elevRiding != null && (bool)elevRiding.GetValue(eIns))
+                bool hostRidingElev = HostIsRidingElevator(eIns);
+                // Re-assert movement lock while the host rides (a deferred CloseUpTrigger.leaveClose tween calls SetMasterLock(false))
+                if (hostRidingElev && moving && roamController.Ins != null)
+                    LockControl(roamController.Ins) = true;
+                bool hostInElev = hostRidingElev
                     || (roamController.Ins != null && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), y));
-                if (hostRiding) rider |= ElevatorRider.Host;
+                if (hostInElev) rider |= ElevatorRider.Host;
                 if (hasGuardHead && BuildingState.IsInsideElevator(guardHead, y)) rider |= ElevatorRider.Guest;
                 s.ElevatorRider = rider;
             }
@@ -785,7 +852,7 @@ namespace WTTG2MP.Game.Mirror
             s.KilledLightsMask = killed;
 
             // Sulphur
-            s.SulphurCount = sulphurAmount != null ? (byte)Mathf.Clamp((int)sulphurAmount.GetValue(null), 0, 255) : (byte)0;
+            s.SulphurCount = sulphurAmountRef != null ? (byte)Mathf.Clamp(sulphurAmountRef(), 0, 255) : (byte)0;
 
             // Router
             object rIns = RouterIns();
@@ -796,17 +863,17 @@ namespace WTTG2MP.Game.Mirror
             s.RouterLocked = s.RouterOwned && routerLocked != null && (bool)routerLocked.GetValue(rIns);
 
             // Tarot
-            s.TarotOwned = tarotOwned != null && (bool)tarotOwned.GetValue(null);
-            s.TarotOnTable = s.TarotOwned && tarotOnTable != null && (bool)tarotOnTable.GetValue(null);
+            s.TarotOwned = tarotOwnedRef != null && tarotOwnedRef();
+            s.TarotOnTable = s.TarotOwned && tarotOnTableRef != null && tarotOnTableRef();
             object tAnim = TarotAnimIns();
             var tCards = tAnim != null && tarotCards != null ? tarotCards.GetValue(tAnim) as GameObject[] : null;
             int deckSize = tCards != null && tCards.Length > 0 ? tCards.Length : BuildingState.MaxTarotCards;
-            int cur = tarotCurCard != null ? (int)tarotCurCard.GetValue(null) : 0;
+            int cur = tarotCurCardRef != null ? tarotCurCardRef() : 0;
             int maxPulled = Math.Min(deckSize, BuildingState.MaxTarotCards);
             s.TarotCardsPulled = s.TarotOnTable ? (byte)Mathf.Clamp(cur, 0, maxPulled) : (byte)0;
 
             // Hallway camera & strong flashlight
-            s.SecCamOwned = camHookBought != null && (bool)camHookBought.GetValue(null);
+            s.SecCamOwned = camHookBoughtRef != null && camHookBoughtRef();
             s.StrongFlashlightOwned = GameCompat.ProductCount((HARDWARE_PRODUCTS)14) > 0;
 
             // Remote VPNs
@@ -861,22 +928,25 @@ namespace WTTG2MP.Game.Mirror
             if (roamController.Ins.Active) LockControl(roamController.Ins) = false;
         }
 
-        public static void Apply(BuildingState t, bool full, bool guardMode, ref bool guestRiding, ref int pendingVpnTake)
+        public static void Apply(BuildingState t, bool full, bool discreteDirty, bool guardMode, ref bool guestRiding, ref int pendingVpnTake)
         {
             EnsureBound();
             if (!GameCompat.Plus || t == null) return;
             if (!switchesScanned) ScanScene();
-            TickGuestPending(guestRiding);
 
-            ApplyElevator(t, full, guardMode, ref guestRiding);
-            ApplyKeypad(t);
-            ApplyKilledLights(t);
-            ApplySulphur(t);
-            ApplyRouter(t);
-            ApplyTarot(t);
-            ApplySecCam(t);
-            ApplyStrongFlashlight(t, guardMode);
-            ApplyVpns(t, guardMode, ref pendingVpnTake);
+            ApplyElevator(t, full, discreteDirty, guardMode, ref guestRiding);
+            if (full || discreteDirty)
+            {
+                ApplyKeypad(t);
+                ApplyKilledLights(t);
+                ApplySulphur(t);
+                ApplyRouter(t);
+                ApplyTarot(t);
+                ApplySecCam(t);
+                ApplyStrongFlashlight(t, guardMode);
+            }
+            if (full || discreteDirty || pendingVpnTake >= 0)
+                ApplyVpns(t, guardMode, ref pendingVpnTake);
         }
 
         static bool GuardControlBlocked()
@@ -886,18 +956,54 @@ namespace WTTG2MP.Game.Mirror
             return Plugin.Instance != null && Plugin.Instance.OperatorGuest != null && Plugin.Instance.OperatorGuest.Engaged;
         }
 
-        static void ApplyElevator(BuildingState t, bool full, bool guardMode, ref bool guestRiding)
+        static bool IsElevatorCloseUpActive(object close)
         {
-            if (guestRiding && GuardControlBlocked())
-                EndGuestRide(ref guestRiding);
+            if (close == null) return false;
+            bool open = closeIsCloseUp != null && (bool)closeIsCloseUp.GetValue(close);
+            bool locked = closeInteractLock != null && (bool)closeInteractLock.GetValue(close);
+            return open || locked;
+        }
+
+        static void ApplyElevator(BuildingState t, bool full, bool discreteDirty, bool guardMode, ref bool guestRiding)
+        {
             if (!t.ElevatorPresent)
             {
                 EndGuestRide(ref guestRiding);
+                ReleaseGuestElevatorCloseLock();
                 return;
             }
             object eIns = ElevatorIns();
             GameObject elev = ElevatorGo();
-            if (eIns == null || elev == null) return;
+            if (eIns == null || elev == null)
+            {
+                EndGuestRide(ref guestRiding);
+                ReleaseGuestElevatorCloseLock();
+                return;
+            }
+            if (!ReferenceEquals(eIns, lastGuestElevIns))
+            {
+                lastGuestElevIns = eIns;
+                lastGuestElevFloor = -1;
+                lastGuestCloseFloor = -1;
+                guestCloseLocked = false;
+            }
+
+            // Mirror the host's ForceLock on the panel close-up while moving and leave if already in/entering it
+            object close = ElevatorClose(eIns);
+            if (close != null)
+            {
+                if (full || t.ElevatorMoving != guestCloseLocked)
+                {
+                    var hook = closeHookGet != null ? closeHookGet.Invoke(close, null) as InteractionHook : null;
+                    if (hook != null)
+                    {
+                        hook.ForceLock = t.ElevatorMoving;
+                        guestCloseLocked = t.ElevatorMoving;
+                    }
+                }
+                if (t.ElevatorMoving && !pendingLeaveCloseUp && IsElevatorCloseUpActive(close))
+                    LeaveElevatorCloseUp();
+            }
 
             // Start riding if the elevator begins moving while the local guard stands inside the cabin
             if (guardMode && t.ElevatorMoving && !guestRiding && roamController.Ins != null && !GuardControlBlocked())
@@ -916,7 +1022,8 @@ namespace WTTG2MP.Game.Mirror
                 }
             }
 
-            // Keep movement locked while riding (CloseUpTrigger.leaveClose calls SetMasterLock(false) 0.75 s later)
+            // Keep movement locked and stay parented while moving (even if GuardControlBlocked becomes true mid-ride;
+            // EndGuestRide unparents on stop/disconnect/elevator gone and defers unlock via pendingGuestUnlock).
             if (guestRiding && t.ElevatorMoving && roamController.Ins != null)
                 LockControl(roamController.Ins) = true;
 
@@ -926,8 +1033,12 @@ namespace WTTG2MP.Game.Mirror
             float nextY = (full || !t.ElevatorMoving || diff > 2.5f)
                 ? t.ElevatorY
                 : Mathf.MoveTowards(p.y, t.ElevatorY, Mathf.Max(2.2f, diff * 12f) * Time.deltaTime);
-            elev.transform.position = new Vector3(p.x, nextY, p.z);
-            if (elevFloor != null) elevFloor.SetValue(eIns, (int)t.ElevatorFloor);
+            if (Mathf.Abs(nextY - p.y) > 1e-5f) elev.transform.position = new Vector3(p.x, nextY, p.z);
+            if (elevFloor != null && (full || lastGuestElevFloor != t.ElevatorFloor))
+            {
+                if ((int)elevFloor.GetValue(eIns) != t.ElevatorFloor) elevFloor.SetValue(eIns, (int)t.ElevatorFloor);
+                lastGuestElevFloor = t.ElevatorFloor;
+            }
 
             // End riding once the cabin has docked
             if (guestRiding && !t.ElevatorMoving && Time.frameCount > guestRidingStartedFrame)
@@ -944,23 +1055,31 @@ namespace WTTG2MP.Game.Mirror
                 Vector3 ea = door.transform.localEulerAngles;
                 float curAngle = WrapAngle(ea.y);
                 float nextAngle = full ? t.ElevatorDoorAngle : Mathf.MoveTowardsAngle(curAngle, t.ElevatorDoorAngle, 360f * Time.deltaTime);
-                door.transform.localEulerAngles = new Vector3(ea.x, nextAngle, ea.z);
+                if (Mathf.Abs(Mathf.DeltaAngle(curAngle, nextAngle)) > 1e-4f)
+                    door.transform.localEulerAngles = new Vector3(ea.x, nextAngle, ea.z);
             }
 
-            // Impostor doors on all 6 floors
-            for (int i = 0; i < BuildingState.ElevatorFloors.Length; i++)
+            if (full || discreteDirty)
             {
-                GameObject imp = ImpostorDoor(eIns, BuildingState.ElevatorFloors[i]);
-                bool want = (t.ElevatorImpostorMask & (1 << i)) != 0;
-                if (imp != null && imp.activeSelf != want) imp.SetActive(want);
-            }
+                // Impostor doors on all 6 floors
+                for (int i = 0; i < BuildingState.ElevatorFloors.Length; i++)
+                {
+                    GameObject imp = ImpostorDoor(eIns, BuildingState.ElevatorFloors[i]);
+                    bool want = (t.ElevatorImpostorMask & (1 << i)) != 0;
+                    if (imp != null && imp.activeSelf != want) imp.SetActive(want);
+                }
 
-            // Cabin light
-            if (elevLight == null) elevLight = elev.GetComponentInChildren<Light>(true);
-            if (elevLight != null && elevLight.enabled != t.ElevatorLightOn) elevLight.enabled = t.ElevatorLightOn;
+                // Cabin light
+                if (elevLight == null) elevLight = elev.GetComponentInChildren<Light>(true);
+                if (elevLight != null && elevLight.enabled != t.ElevatorLightOn) elevLight.enabled = t.ElevatorLightOn;
+            }
 
             // Keep close-up interaction trigger on the docked floor so the guard can click the buttons there
-            if (!t.ElevatorMoving) MoveCloseToFloor(eIns, t.ElevatorFloor);
+            if (!t.ElevatorMoving && close != null && (full || lastGuestCloseFloor != t.ElevatorFloor))
+            {
+                MoveCloseToFloor(eIns, t.ElevatorFloor);
+                lastGuestCloseFloor = t.ElevatorFloor;
+            }
         }
 
         public static void EndGuestRide(ref bool guestRiding)
@@ -1025,7 +1144,7 @@ namespace WTTG2MP.Game.Mirror
                         InteractiveLight il = sw.Lights[j];
                         if (il == null) continue;
                         if (!il.SetToOff) il.TriggerLight();
-                        if (lightBeforeForceOff != null) lightBeforeForceOff.SetValue(il, true);
+                        if (lightBeforeForceOffRef != null) lightBeforeForceOffRef(il) = true;
                     }
                 }
             }
@@ -1033,10 +1152,9 @@ namespace WTTG2MP.Game.Mirror
 
         static void ApplySulphur(BuildingState t)
         {
-            if (sulphurAmount == null) return;
-            int cur = (int)sulphurAmount.GetValue(null);
-            if (cur == t.SulphurCount) return;
-            sulphurAmount.SetValue(null, (int)t.SulphurCount);
+            if (sulphurAmountRef == null) return;
+            if (sulphurAmountRef() == t.SulphurCount) return;
+            sulphurAmountRef() = t.SulphurCount;
             object pkg = SulphurPkgIns();
             if (pkg != null && sulphurUpdate != null) sulphurUpdate.Invoke(pkg, null);
         }
@@ -1048,9 +1166,9 @@ namespace WTTG2MP.Game.Mirror
             if (ins == null) return;
             if (routerOwned != null && !(bool)routerOwned.GetValue(ins) && routerMoveMe != null)
                 routerMoveMe.Invoke(ins, new object[] { RouterPos, RouterRot, RouterScale });
-            if (routerActive != null) routerActive.SetValue(ins, t.RouterActive);
-            if (routerSwitch != null) routerSwitch.SetValue(ins, (int)t.RouterSwitch);
-            if (routerJammed != null) routerJammed.SetValue(ins, t.RouterJammed);
+            if (routerActive != null && (bool)routerActive.GetValue(ins) != t.RouterActive) routerActive.SetValue(ins, t.RouterActive);
+            if (routerSwitch != null && (int)routerSwitch.GetValue(ins) != t.RouterSwitch) routerSwitch.SetValue(ins, (int)t.RouterSwitch);
+            if (routerJammed != null && (bool)routerJammed.GetValue(ins) != t.RouterJammed) routerJammed.SetValue(ins, t.RouterJammed);
             var mr = routerMesh != null ? routerMesh.GetValue(ins) as MeshRenderer : null;
             if (mr != null)
             {
@@ -1092,10 +1210,10 @@ namespace WTTG2MP.Game.Mirror
         {
             if (!t.TarotOwned) return;
             object ins = TarotIns();
-            bool owned = tarotOwned != null && (bool)tarotOwned.GetValue(null);
+            bool owned = tarotOwnedRef != null && tarotOwnedRef();
             if (!owned && ins != null && tarotMoveMe != null)
                 tarotMoveMe.Invoke(ins, new object[] { TarotPos, TarotRot, TarotScale });
-            bool onTable = tarotOnTable != null && (bool)tarotOnTable.GetValue(null);
+            bool onTable = tarotOnTableRef != null && tarotOnTableRef();
             if (owned && t.TarotOnTable && !onTable && tarotRefill != null)
                 tarotRefill.Invoke(null, null);
             object anim = TarotAnimIns();
@@ -1110,15 +1228,15 @@ namespace WTTG2MP.Game.Mirror
                     if (gone && cards[i].transform.localScale.sqrMagnitude > 1e-4f) cards[i].transform.localScale = Vector3.zero;
                     else if (!gone && cards[i].transform.localScale.sqrMagnitude < 1e-4f) cards[i].transform.localScale = Vector3.one;
                 }
-                if (tarotCurCard != null) tarotCurCard.SetValue(null, pulled);
+                if (tarotCurCardRef != null && tarotCurCardRef() != pulled) tarotCurCardRef() = pulled;
             }
-            if (tarotOnTable != null) tarotOnTable.SetValue(null, t.TarotOnTable);
+            if (tarotOnTableRef != null && tarotOnTableRef() != t.TarotOnTable) tarotOnTableRef() = t.TarotOnTable;
         }
 
         static void ApplySecCam(BuildingState t)
         {
-            if (!t.SecCamOwned || camHookBought == null || camHookInstall == null) return;
-            if (!(bool)camHookBought.GetValue(null)) camHookInstall.Invoke(null, null);
+            if (!t.SecCamOwned || camHookBoughtRef == null || camHookInstall == null) return;
+            if (!camHookBoughtRef()) camHookInstall.Invoke(null, null);
         }
 
         static void ApplyStrongFlashlight(BuildingState t, bool guardMode)

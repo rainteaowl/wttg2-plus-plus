@@ -271,6 +271,18 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 8 }, obs, GuardCtx(hallway), 1, g, b).Reason);
             Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 4 }, obs, GuardCtx(hallway), 1, g, b).Reason);
 
+            // Calling the elevator away while the hacker is inside is refused; riding together from inside is allowed
+            b.ElevatorRider = ElevatorRider.Host;
+            RequestVerdict hostInCab = v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b);
+            Assert.Equal(RequestReason.Busy, hostInCab.Reason);
+            Assert.Contains("elevator", hostInCab.Detail);
+            b.ElevatorRider = ElevatorRider.Both;
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Accepted);
+            b.ElevatorRider = ElevatorRider.Guest;
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Accepted);
+            b.ElevatorRider = ElevatorRider.None;
+
             // Ride requires standing inside cabin and a known guard head
             Assert.Equal(RequestReason.TooFar, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Accepted);
@@ -386,6 +398,37 @@ namespace WTTG2MP.Core.Tests
             feed.OnBuilding(b);
             Assert.Contains(feed.Lines, l => l.Text == "Keypad locked");
             Assert.Contains(feed.Lines, l => l.Text == "The router is jammed!" && l.Alert);
+
+            // Reusing the same BuildingState instance does not alias HackerFeed's saved baseline
+            int beforeCount = feed.Lines.Count;
+            feed.OnBuilding(b);
+            Assert.Equal(beforeCount, feed.Lines.Count);
+            b.RouterJammed = false;
+            feed.OnBuilding(b);
+            Assert.Contains(feed.Lines, l => l.Text == "The router is back online" && !l.Alert);
+        }
+
+        [Fact]
+        public void Building_state_CopyFrom_copies_all_fields_without_aliasing()
+        {
+            BuildingState src = SampleBuilding();
+            var dst = new BuildingState();
+            dst.Vpns.Add(new VpnInfo { Slot = 7, Level = 1, Where = VpnWhere.Home });
+
+            dst.CopyFrom(src);
+            Assert.True(src.SameAs(dst));
+            Assert.Equal(src.Vpns.Count, dst.Vpns.Count);
+
+            // Mutating source does not affect destination
+            src.KeypadCode = 11111;
+            src.Vpns.Clear();
+            Assert.Equal(42019, dst.KeypadCode);
+            Assert.Equal(3, dst.Vpns.Count);
+
+            // Self-copy keeps VPNs intact; null throws
+            dst.CopyFrom(dst);
+            Assert.Equal(3, dst.Vpns.Count);
+            Assert.Throws<System.ArgumentNullException>(() => dst.CopyFrom(null));
         }
 
         [Fact]

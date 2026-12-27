@@ -636,8 +636,12 @@ namespace WTTG2MP.Game.Modes.Operator
         {
             if (!GameCompat.Plus) return false;
             MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
-            if (s != null && s.Role == Role.Guest && s.Guest != null && s.Guest.Welcome != null && s.Guest.Welcome.Game != null)
+            if (s != null && s.Role == Role.Guest)
+            {
+                if (s.Guest == null || s.Guest.Welcome == null || s.Guest.Welcome.Game == null || s.Guest.Welcome.HostProtoMinor < 17)
+                    return false;
                 return (s.Guest.Welcome.Game.Features & GameFeatures.Elevator) != 0;
+            }
             return (GameCompat.Capabilities().Features & GameFeatures.Elevator) != 0;
         }
 
