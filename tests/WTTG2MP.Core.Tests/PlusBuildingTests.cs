@@ -261,6 +261,23 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void West_shaft_reservation_keeps_hall_8_camera_clear_of_elevator_indicator()
+        {
+            var layout = new BuildingMapLayout(334f, 520f);
+            List<AnchorSpec> defaults = CameraTable.Defaults();
+            List<MapCameraIcon> icons = layout.CameraIcons(defaults);
+            layout.ReserveWestShaft(icons);
+            float shaftRight = BuildingMapLayout.LabelWidth + BuildingMapLayout.ElevatorShaftStrip;
+            foreach (MapCameraIcon ic in icons)
+                Assert.True(ic.U - BuildingMapLayout.IconFootprint * 0.5f >= shaftRight - 0.01f,
+                    "camera " + defaults[ic.Camera].Name + " overlaps the elevator shaft strip");
+            for (int i = 0; i < icons.Count; i++)
+                for (int j = i + 1; j < icons.Count; j++)
+                    if (System.Math.Abs(icons[i].V - icons[j].V) < BuildingMapLayout.IconFootprint)
+                        Assert.True(System.Math.Abs(icons[i].U - icons[j].U) >= BuildingMapLayout.IconFootprint - 0.01f);
+        }
+
+        [Fact]
         public void Anomalies_skip_and_void_targets_disabled_in_the_scene()
         {
             AnomalyCatalog cat = AnomalyCatalog.Default();

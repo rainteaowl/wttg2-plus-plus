@@ -19,6 +19,13 @@ namespace WTTG2MP.Game.Patches
 
         static bool IsGuardGuest() { return !Replay.Active && GuestInteractions.Active(); }
 
+        static bool IsMirrorGuest()
+        {
+            if (Replay.Active) return false;
+            MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
+            return s != null && s.Active && s.Role == Role.Guest && !s.OwnsWorld;
+        }
+
         /// <summary>CustomElevatorManager.ButtonPressed(int id): no 1-in-100 death in MP; guard sends ElevatorRide.</summary>
         public static bool ElevatorButtonPrefix(int id)
         {
@@ -72,7 +79,7 @@ namespace WTTG2MP.Game.Patches
         /// </summary>
         public static bool KeypadCheckPrefix()
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             string combo = BuildingObjects.KeypadCombo();
             if (string.IsNullOrEmpty(combo)) return false;
             if (LookUp.Doors != null && LookUp.Doors.MainDoor != null && WorldObjects.IsOpen(LookUp.Doors.MainDoor)) return true;
@@ -89,7 +96,7 @@ namespace WTTG2MP.Game.Patches
         /// <summary>RouterBehaviour.leftClickAction(): guard sends RouterToggle.</summary>
         public static bool RouterLeftPrefix()
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             Guard.Request(RemoteAction.RouterToggle, 0);
             return false;
         }
@@ -97,7 +104,7 @@ namespace WTTG2MP.Game.Patches
         /// <summary>RouterBehaviour.rightClickAction(): guard sends RouterRestart.</summary>
         public static bool RouterRightPrefix()
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             Guard.Request(RemoteAction.RouterRestart, 0);
             return false;
         }
@@ -105,7 +112,7 @@ namespace WTTG2MP.Game.Patches
         /// <summary>TarotCardsBehaviour.leftClickAction(): only the hacker draws tarot cards (R147).</summary>
         public static bool TarotPullPrefix()
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             Guard.Notice("The tarot cards are the hacker's");
             return false;
         }
@@ -113,7 +120,7 @@ namespace WTTG2MP.Game.Patches
         /// <summary>RemoteVPNObject.enterPlacementMode(): guard sends VpnTake.</summary>
         public static bool VpnTakePrefix(RemoteVPNObject __instance)
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             Guard.RequestVpn(__instance, RemoteAction.VpnTake, Vector3.zero, Vector3.zero);
             return false;
         }
@@ -121,7 +128,7 @@ namespace WTTG2MP.Game.Patches
         /// <summary>RemoteVPNObject.PlaceMe(Vector3, Vector3): guard sends VpnPlace.</summary>
         public static bool VpnPlacePrefix(RemoteVPNObject __instance, Vector3 SetPosition, Vector3 SetRotation)
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             Guard.RequestVpn(__instance, RemoteAction.VpnPlace, SetPosition, SetRotation);
             return false;
         }
@@ -129,7 +136,7 @@ namespace WTTG2MP.Game.Patches
         /// <summary>RemoteVPNManager.ReturnRemoteVPN(): guard sends VpnReturn.</summary>
         public static bool VpnReturnPrefix()
         {
-            if (!IsGuardGuest()) return true;
+            if (!IsGuardGuest()) return !IsMirrorGuest();
             Guard.RequestVpn(BuildingObjects.CarriedVpn(), RemoteAction.VpnReturn, Vector3.zero, Vector3.zero);
             return false;
         }

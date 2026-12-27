@@ -45,6 +45,7 @@ namespace WTTG2MP.Game.Mirror
         public void Reset()
         {
             BuildingObjects.EndGuestRide(ref guestRiding);
+            BuildingObjects.GuestDropCarriedVpn();
             target = null;
             targetFull = false;
             pendingVpnTake = -1;

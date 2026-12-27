@@ -297,10 +297,18 @@ namespace WTTG2MP.Game.Mirror
             object close = ElevatorClose(ElevatorIns());
             if (close == null || closeLeave == null) return;
             bool locked = closeInteractLock != null && (bool)closeInteractLock.GetValue(close);
+            bool open = closeIsCloseUp != null && (bool)closeIsCloseUp.GetValue(close);
             if (locked)
             {
                 // CloseUpTrigger opens the button canvas 0.25 s before goClose's tween unlocks interactLock.
                 pendingLeaveCloseUp = true;
+                return;
+            }
+            if (!open)
+            {
+                // CloseUpTrigger.leaveClose() does not check isCloseUp; invoking it while not in close-up
+                // reparents the main camera to lastCameraParent (null or stale) and detaches it from roamController.
+                pendingLeaveCloseUp = false;
                 return;
             }
             pendingLeaveCloseUp = false;
@@ -440,14 +448,20 @@ namespace WTTG2MP.Game.Mirror
                 if (elevCloseDoor != null) elevCloseDoor.Invoke(cur, null);
                 GameObject oldImp = ImpostorDoor(cur, from);
                 GameObject newImp = ImpostorDoor(cur, to);
-                if (newImp != null) newImp.SetActive(false);
                 float targetY = BuildingState.ElevatorFloorY(to);
                 MoveCloseToFloor(cur, to);
                 if (elevFloor != null) elevFloor.SetValue(cur, to);
+                // Unlike StartElevatorSequence, hallways stay visible to the host during an unmanned ride:
+                // seal the departure floor once the cabin door shuts and keep the destination floor sealed until arrival.
+                GameManager.TimeSlinger.FireTimer(0.25f, () =>
+                {
+                    if (HostUnmannedMoving && oldImp != null) oldImp.SetActive(true);
+                });
                 float duration = Mathf.Max(0.2f, Mathf.Abs(targetY - cab.transform.position.y) / 1.7f);
                 cab.transform.DOMoveY(targetY, duration).SetEase(Ease.InOutQuad).OnComplete(() =>
                 {
                     if (oldImp != null) oldImp.SetActive(true);
+                    if (newImp != null) newImp.SetActive(false);
                     GameManager.TimeSlinger.FireTimer(0.8f, () =>
                     {
                         object c2 = ElevatorIns();
@@ -639,17 +653,23 @@ namespace WTTG2MP.Game.Mirror
             if (d != null) d.DynamicInvoke(vpn);
         }
 
+        static void HideGuestVpnUi()
+        {
+            UIInventoryManager.HideRemoteVPN();
+            RemoteVPNPlacementBehaviour p = UnityEngine.Object.FindObjectOfType<RemoteVPNPlacementBehaviour>();
+            MeshRenderer mr = p != null && vpnPreviewMesh != null ? vpnPreviewMesh.GetValue(p) as MeshRenderer : null;
+            if (mr != null) mr.enabled = false;
+        }
+
         public static void GuestDropCarriedVpn()
         {
+            if (!GameCompat.Plus) return;
             EnsureBound();
             RemoteVPNManager m = VpnManager;
             if (m == null) return;
             if (vpnCurrent != null) vpnCurrent.SetValue(m, null);
             if (StateManager.PlayerState == PLAYER_STATE.REMOTE_VPN_PLACEMENT) StateManager.PlayerState = PLAYER_STATE.ROAMING;
-            UIInventoryManager.HideRemoteVPN();
-            RemoteVPNPlacementBehaviour p = UnityEngine.Object.FindObjectOfType<RemoteVPNPlacementBehaviour>();
-            MeshRenderer mr = p != null && vpnPreviewMesh != null ? vpnPreviewMesh.GetValue(p) as MeshRenderer : null;
-            if (mr != null) mr.enabled = false;
+            HideGuestVpnUi();
         }
 
         public static void GuestStillCarriesVpn()
@@ -679,8 +699,8 @@ namespace WTTG2MP.Game.Mirror
             {
                 float y = elev.transform.position.y;
                 bool moving = HostIsElevatorMoving();
-                int floor = moving ? ElevatorFloor() : BuildingState.NearestElevatorFloor(y);
-                s.ElevatorFloor = (byte)(BuildingState.IsElevatorFloor(floor) ? floor : BuildingState.NearestElevatorFloor(y));
+                // Always derive current floor from cabin Y (WhereIAm jumps to target on departure while ElevatorTargetFloor already holds it).
+                s.ElevatorFloor = BuildingState.NearestElevatorFloor(y);
                 s.ElevatorY = y;
                 s.ElevatorMoving = moving;
                 int targetFloor = moving
@@ -816,6 +836,7 @@ namespace WTTG2MP.Game.Mirror
                 if (inside)
                 {
                     guestRiding = true;
+                    LeaveElevatorCloseUp();
                     roamController.Ins.transform.SetParent(elev.transform, true);
                     roamController.Ins.SetLock(true);
                     PlaySnd(sndStart);
@@ -1052,7 +1073,16 @@ namespace WTTG2MP.Game.Mirror
                 switch (v.Where)
                 {
                     case VpnWhere.Home:
-                        if (isCarried && vpnReturn != null) vpnReturn.Invoke(VpnManager, null);
+                        if (isCarried)
+                        {
+                            if (vpnReturn != null) vpnReturn.Invoke(VpnManager, null);
+                            else
+                            {
+                                GuestDropCarriedVpn();
+                                SendVpnHome(obj);
+                            }
+                            HideGuestVpnUi();
+                        }
                         else if (VpnPlaced(obj) || !VpnMeshShown(obj)) SendVpnHome(obj);
                         break;
                     case VpnWhere.Placed:
@@ -1060,6 +1090,7 @@ namespace WTTG2MP.Game.Mirror
                         {
                             RemoveVpnHashFromData(U(v.Pos));
                             obj.PlaceMe(U(v.Pos), U(v.Rot));
+                            HideGuestVpnUi();
                         }
                         else if (!VpnPlaced(obj) || Vec3.Distance(V(obj.transform.position), v.Pos) > BuildingState.SamePlace)
                         {

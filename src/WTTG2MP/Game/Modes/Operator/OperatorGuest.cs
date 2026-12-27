@@ -647,12 +647,16 @@ namespace WTTG2MP.Game.Modes.Operator
             BuildingState b = Building;
             if (b == null || !b.ElevatorPresent) return;
             AnchorSpec cur = board.Cameras[elevatorCamIndex];
-            float targetY = b.ElevatorY + CameraTable.ElevatorCamOffsetY;
-            bool floorChanged = b.ElevatorFloor != elevatorCamFloor;
-            if (!floorChanged && Mathf.Abs(cur.Y - targetY) < 0.01f) return;
+            // Prefer the smoothly interpolated local cabin Y over the 20 Hz network value so the live big view does not jitter.
+            GameObject cab = BuildingObjects.ElevatorGo();
+            float cabinY = cab != null ? cab.transform.position.y : b.ElevatorY;
+            int floor = BuildingState.NearestElevatorFloor(cabinY);
+            float targetY = cabinY + CameraTable.ElevatorCamOffsetY;
+            bool floorChanged = floor != elevatorCamFloor;
+            if (!floorChanged && Mathf.Abs(cur.Y - targetY) < 0.005f) return;
             cur.Y = targetY;
-            cur.Floor = b.ElevatorFloor;
-            elevatorCamFloor = b.ElevatorFloor;
+            cur.Floor = floor;
+            elevatorCamFloor = floor;
             feeds.UpdateAnchor(elevatorCamIndex, cur, floorChanged);
         }
 
@@ -710,6 +714,7 @@ namespace WTTG2MP.Game.Modes.Operator
                 iconAnchors = copy;
             }
             cameraIcons = map.CameraIcons(iconAnchors);
+            if (elevatorCamIndex >= 0) map.ReserveWestShaft(cameraIcons);
             controllers.Clear();
             controllers.AddRange(UnityEngine.Object.FindObjectsOfType<baseController>());
             Relock();

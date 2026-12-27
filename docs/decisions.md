@@ -3181,13 +3181,17 @@ every console, the Assistant, the director's summary and the rival panel read). 
   In Guard mode, `HackerFeed.Product` names all 15 `HARDWARE_PRODUCTS` (0-14) and `HackerFeed.OnBuilding` reports the
   keypad code, lock changes and router jams so the guard knows the current code without opening the PC. Guard clicks on
   the keypad, router and remote VPNs go through the host (`RemoteAction.KeypadLock`, `RouterToggle`, `RouterRestart`,
-  `VpnTake`, `VpnPlace`, `VpnReturn`); tarot pulls stay hacker-only (R147).
+  `VpnTake`, `VpnPlace`, `VpnReturn`); tarot pulls stay hacker-only (R147), and non-Guard mirror guests (`GhostTest`)
+  cannot mutate these locally either. Placed remote VPN occupancy is synced across `VPNVolume`s, though per-room VPN
+  currency/GodSpot rolls remain local to each instance (known P1 limitation: only the host generates coins).
 - **Cameras, map and anomalies.** `CameraTable.Defaults` stays at 27 cameras on the original game. When the host has
   `GameFeatures.Elevator`, `OperatorGuest` adds a dynamic `Elevator` camera on page `Floors` whose Y and floor track the
-  cabin (`FeedRig.UpdateAnchor`), and `OperatorConsole` draws a clickable elevator cabin indicator on the west shaft of
-  the building map. For Operator + anomalies, both `AnomalyHost` (`AnomalyWorld.TargetActive`) and `AnomalyStage` skip or
-  void targets whose scene object is inactive (such as `coffeeTable` while WTTG2+'s Christmas event is active), while
-  ignoring transient hallway hides while the host rides the elevator.
+  interpolated cabin (`FeedRig.UpdateAnchor`, with `ElevatorFloor` always derived from cabin Y so thumbnail LODs refresh
+  at the destination floor), and `OperatorConsole` draws a clickable elevator cabin indicator on the west shaft of the
+  building map (`BuildingMapLayout.ReserveWestShaft` keeps static icons such as `Hall 8 (elevator end)` clear of it).
+  For Operator + anomalies, both `AnomalyHost` (`AnomalyWorld.TargetActive`) and `AnomalyStage` skip or void targets
+  whose scene object is inactive (such as `coffeeTable` while WTTG2+'s Christmas event is active), while ignoring
+  transient hallway hides while the host rides the elevator.
 - **Protocol and hooks.** `ProtoMinor` rises to 17. Only Guard mode on a WTTG2+ host requires 1.17 (so the guard routes
   elevator, keypad, router and VPN clicks through the host); Operator/GhostTest on WTTG2+ stay 1.15, Director/Versus stay
   1.16, and the original game is unchanged. Every new WTTG2+ hook and reflected member is registered in `HookTargets.cs`

@@ -59,8 +59,9 @@ namespace WTTG2MP.Game.Smoke
             // P1 building checks (Casual mode has the interactive elevator; also check keypad, sulphur and strong flashlight)
             if (plugin.BuildingHost != null && plugin.BuildingHost.HasWorld)
             {
-                report.Add("elevator_present", plugin.BuildingHost.Current.ElevatorPresent, "floor " + plugin.BuildingHost.Current.ElevatorFloor);
-                if (plugin.BuildingHost.Current.ElevatorPresent)
+                report.Add("elevator_present", plugin.BuildingHost.Current.ElevatorPresent,
+                    "floor " + plugin.BuildingHost.Current.ElevatorFloor + ", interactive=" + plugin.BuildingHost.Current.ElevatorInteractive);
+                if (plugin.BuildingHost.Current.ElevatorInteractive)
                 {
                     BuildingObjects.HostCallElevator(6);
                     w = Wait(() => !BuildingObjects.HostIsElevatorMoving() && BuildingObjects.ElevatorFloor() == 6, 30f, r => ok = r);

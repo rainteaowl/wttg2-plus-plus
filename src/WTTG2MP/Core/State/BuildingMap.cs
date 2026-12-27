@@ -291,6 +291,42 @@ namespace WTTG2MP.Core.State
             return list;
         }
 
+        /// <summary>Width reserved on the west edge of the map for WTTG2+'s moving elevator car indicator (14 px + 2 px gap).</summary>
+        public const float ElevatorShaftStrip = 16f;
+
+        /// <summary>
+        /// Keeps static camera icons (such as "Hall 8 (elevator end)") clear of WTTG2+'s moving elevator indicator on the
+        /// west shaft, shifting any vertically overlapping neighbour right if needed. Unused on the original game.
+        /// </summary>
+        public void ReserveWestShaft(List<MapCameraIcon> icons, float shaftWidth = ElevatorShaftStrip)
+        {
+            if (icons == null || icons.Count == 0 || shaftWidth <= 0f) return;
+            float half = IconFootprint * 0.5f;
+            float minU = LabelWidth + shaftWidth + half;
+            float maxU = Math.Max(minU, Width - half);
+            var order = new List<int>(icons.Count);
+            for (int i = 0; i < icons.Count; i++) order.Add(i);
+            order.Sort((a, b) => icons[a].U.CompareTo(icons[b].U));
+            for (int k = 0; k < order.Count; k++)
+            {
+                int i = order[k];
+                MapCameraIcon ic = icons[i];
+                float target = ic.U < minU ? minU : ic.U;
+                for (int j = 0; j < k; j++)
+                {
+                    MapCameraIcon prev = icons[order[j]];
+                    if (Math.Abs(ic.V - prev.V) < IconFootprint && target - prev.U < IconFootprint)
+                        target = prev.U + IconFootprint;
+                }
+                if (target > maxU) target = maxU;
+                if (target != ic.U)
+                {
+                    ic.U = target;
+                    icons[i] = ic;
+                }
+            }
+        }
+
         /// <summary>
         /// Keeps camera icons from covering each other (R149). Several cameras of one floor share a lane (the
         /// apartment's rooms, the lobby) or a corridor camera meets a stairwell one, so their icons would land on the
