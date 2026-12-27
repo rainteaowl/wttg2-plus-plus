@@ -37,6 +37,15 @@ namespace WTTG2MP.Game.Mirror
             discreteDirty = true;
         }
 
+        /// <summary>
+        /// Re-applies the last host state next frame. Called after the guard's local UI was restored for an unanswered or
+        /// refused VPN request: if the host had applied it after all, the carried VPN is dropped again (ApplyVpns).
+        /// </summary>
+        public void Reapply()
+        {
+            if (target != null) discreteDirty = true;
+        }
+
         public bool Handle(IMessage msg)
         {
             var b = msg as BuildingStateMsg;

@@ -3219,3 +3219,22 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `HackerFeed` products and building lines, elevator camera, inactive anomaly target skipping/voiding, protocol 1.17
   handshake and `WelcomeMsg.HostProtoMinor`) and `SmokeRunner.Plus` (elevator floor 6 and keypad lock/code checks). Not
   yet run in the real game with two people.
+- **Review follow-ups.**
+  - **Reach.** `ElevatorCall`, `KeypadLock`, `RouterToggle`, `RouterRestart` and `VpnTake` need the guard's head
+    within `RequestValidator.ButtonReach` (3.5 m) of the object. The host supplies the call button, keypad or router
+    position (`RequestContext.TargetPos`, `BuildingObjects.HostTargetPos`); the VPN's synced position is used
+    directly. If the host cannot find the object, the check is skipped. `VpnPlace` checks `Location` like
+    `SensorPlace`.
+  - **Live refusals.** `HostCallElevator` / `HostGuardRideElevator` return a refusal when the live elevator changed
+    since the validator's snapshot (moving, already there, the hacker inside or busy in the cabin), and the guard is
+    told. A busy hacker in the cabin is refused before departure, and the guest only dings when the cabin really
+    changed floor.
+  - **Guest hallway camera.** `CamHookBehaviour.InstallCamera` runs on the guest only once `DelfalcoBehaviour.Ins`
+    and `AppCreator.SecCamsIconObject` exist, because it sets `BoughtCameras` before touching them. Until then it is
+    retried every frame.
+  - **Anomalies.** `AnomalyWorld.TargetActive` is set on WTTG2+ only; the original game keeps its scheduling and
+    voiding. A target whose object is not found is looked up again after 5 s instead of being cached for the run.
+  - **Older host.** A guard on a pre-1.17 host still rides locally, but through `HostStartSafeLocalRide`, never with
+    the 1-in-100 death roll.
+  - **Lost VPN result.** After an unanswered or refused VPN place or return, the guest reapplies the host's last
+    state, so a VPN the host did place is dropped again.

@@ -5,6 +5,7 @@ using WTTG2MP.Core.Config;
 using WTTG2MP.Core.Director;
 using WTTG2MP.Core.State;
 using WTTG2MP.Core.Ui;
+using WTTG2MP.Game.Mirror;
 using WTTG2MP.Game.Modes.Operator;
 using WTTG2MP.Game.UI.Kit;
 
@@ -421,7 +422,9 @@ namespace WTTG2MP.Game.UI
             Ui.SetActive(elevatorRt, on);
             if (!on) return;
             float u = Mathf.Max(BuildingMapLayout.LabelWidth + 8f, op.Map.MapX(BuildingState.ElevatorShaftX, false));
-            float v = op.Map.MapYInStairwell(b.ElevatorY);
+            // the locally interpolated cabin, like the elevator camera, so the indicator does not trail it at the 20 Hz updates
+            GameObject cab = BuildingObjects.ElevatorGo();
+            float v = op.Map.MapYInStairwell(cab != null ? cab.transform.position.y : b.ElevatorY);
             Ui.Place(elevatorRt, u - 7f, v - 7f, 14f, 14f);
             PaletteSlot slot = b.ElevatorMoving ? Palette.SlotCaution : op.Selected == op.ElevatorCameraIndex ? Palette.SlotSelected : Palette.SlotAccent;
             Ui.Tint(elevatorBox, UiTheme.C(slot));

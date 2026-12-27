@@ -642,8 +642,7 @@ namespace WTTG2MP.Game.Smoke
             s.StartJoin("127.0.0.1:" + UnusedPort, "", plugin.Lobby.EffectiveName, ModeId.GhostTest, 600);
             report.Add("guest_session_active", s.IsGuestActive && SaveGuard.Blocked, s.StatusText);
 
-            System.Reflection.FieldInfo titleInsField = AccessTools.Field(typeof(TitleMainMenuHook), "Ins");
-            object titleIns = titleInsField != null ? titleInsField.GetValue(null) : null;
+            object titleIns = GameCompat.OriginalTitleMenu();
             if (titleIns == null || AccessTools.Method(typeof(TitleMainMenuHook), "continueAction") == null)
             {
                 report.Add("continue_button_handler_found", false, "TitleMainMenuHook.Ins or continueAction missing");

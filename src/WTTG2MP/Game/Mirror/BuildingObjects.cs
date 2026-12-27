@@ -22,6 +22,9 @@ namespace WTTG2MP.Game.Mirror
 
         static bool bound;
 
+        /// <summary>WTTG2+'s HARDWARE_PRODUCTS.STRONG_FLASHLIGHT (the original game has no such value; checked by the hook audit).</summary>
+        internal const byte StrongFlashlightProduct = 14;
+
         // Elevator
         static Type elevType, callType, closeType, soundType;
         static FieldInfo elevIns, elevClose;
@@ -74,6 +77,8 @@ namespace WTTG2MP.Game.Mirror
         static Type camHookType;
         static AccessTools.FieldRef<bool> camHookBoughtRef;
         static MethodInfo camHookInstall;
+        static FieldInfo delfalcoIns, secCamIconRef;
+        static bool pendingSecCam;
 
         // Strong flashlight
         static PropertyInfo flashLightGet;
@@ -107,6 +112,7 @@ namespace WTTG2MP.Game.Mirror
         static float hostRidePendingAt = -100f;
         static int hostLastRideTarget = 8;
         static int guestRidingStartedFrame;
+        static int guestRideFromFloor = -1;
         static bool pendingLeaveCloseUp;
         static bool pendingGuestUnlock;
         static object lastGuestElevIns;
@@ -268,6 +274,10 @@ namespace WTTG2MP.Game.Mirror
                 camHookBoughtRef = TryStaticFieldRef<bool>(AccessTools.Field(camHookType, "BoughtCameras"));
                 camHookInstall = AccessTools.Method(camHookType, "InstallCamera");
             }
+            Type delfalcoType = GameCompat.TypeOf("DelfalcoBehaviour");
+            if (delfalcoType != null) delfalcoIns = AccessTools.Field(delfalcoType, "Ins");
+            Type appCreatorType = GameCompat.TypeOf("AppCreator");
+            if (appCreatorType != null) secCamIconRef = AccessTools.Field(appCreatorType, "SecCamsIconObject");
 
             flashLightGet = AccessTools.Property(typeof(FlashLightBehaviour), "getFlashlight");
 
@@ -301,6 +311,8 @@ namespace WTTG2MP.Game.Mirror
             hostRidePendingAt = -100f;
             hostLastRideTarget = 8;
             guestRidingStartedFrame = 0;
+            guestRideFromFloor = -1;
+            pendingSecCam = false;
             pendingLeaveCloseUp = false;
             pendingGuestUnlock = false;
             lastGuestElevIns = null;
@@ -326,6 +338,7 @@ namespace WTTG2MP.Game.Mirror
             lastGuestElevIns = null;
             lastGuestElevFloor = -1;
             lastGuestCloseFloor = -1;
+            pendingSecCam = false;
         }
 
         public static void ScanScene()
@@ -370,7 +383,21 @@ namespace WTTG2MP.Game.Mirror
             return o;
         }
 
-        static object ElevatorIns() { EnsureBound(); return LiveObj(elevIns != null ? elevIns.GetValue(null) : null); }
+        static object elevInsCached;
+        static int elevInsFrame = -1;
+
+        /// <summary>CustomElevatorManager.Ins, read by reflection once per frame (several readers ask for it every frame).</summary>
+        static object ElevatorIns()
+        {
+            EnsureBound();
+            int frame = Time.frameCount;
+            if (frame != elevInsFrame)
+            {
+                elevInsFrame = frame;
+                elevInsCached = elevIns != null ? elevIns.GetValue(null) : null;
+            }
+            return LiveObj(elevInsCached);
+        }
         public static GameObject ElevatorGo() { object ins = ElevatorIns(); return ins != null && elevObjRef != null ? elevObjRef(ins) : null; }
         static GameObject ElevatorDoorGo(object ins) { return ins != null && elevDoorRef != null ? elevDoorRef(ins) : null; }
         static object ElevatorClose(object ins) { return ins != null && elevClose != null ? LiveObj(elevClose.GetValue(ins)) : null; }
@@ -380,6 +407,13 @@ namespace WTTG2MP.Game.Mirror
         static bool HostIsRidingElevator(object ins)
         {
             return ins != null && elevRidingRef != null && elevRidingRef(ins);
+        }
+
+        /// <summary>Host: the hacker, standing in the cabin, can be taken along by the game's own ride sequence.</summary>
+        static bool HostCanRideAlong(object ins)
+        {
+            return !HostIsRidingElevator(ins) && roamController.Ins != null && roamController.Ins.Active
+                && StateManager.PlayerState != PLAYER_STATE.BUSY && elevStartSeq != null;
         }
 
         /// <summary>Host: the hacker is currently riding inside the elevator (WTTG2+ hides the six hallway roots mid-ride).</summary>
@@ -493,7 +527,10 @@ namespace WTTG2MP.Game.Mirror
             return false;
         }
 
-        /// <summary>Host: runs a normal local elevator ride without WTTG2+'s 1-in-100 death roll (plus-plan Q3, R161).</summary>
+        /// <summary>
+        /// Host (or a guard on a pre-1.17 host): runs a normal local elevator ride without WTTG2+'s 1-in-100 death roll
+        /// (plus-plan Q3, R161).
+        /// </summary>
         public static bool HostStartSafeLocalRide(int to)
         {
             object ins = ElevatorIns();
@@ -522,18 +559,23 @@ namespace WTTG2MP.Game.Mirror
             return true;
         }
 
-        /// <summary>Host (Guard mode): calls the elevator from outside via WTTG2+'s own CallElevator.</summary>
-        public static void HostCallElevator(int floor)
+        /// <summary>
+        /// Host (Guard mode): calls the elevator from outside via WTTG2+'s own CallElevator. Returns a refusal when the
+        /// host's live elevator moved on since the validator's snapshot, so the guard is told instead of silently ignored.
+        /// </summary>
+        public static Core.Rules.RequestVerdict HostCallElevator(int floor)
         {
             object ins = ElevatorIns();
             if (ins == null || elevCall == null || ElevatorClose(ins) == null) throw new InvalidOperationException("elevator is not interactive");
-            if (HostIsElevatorMoving() || ElevatorFloor() == floor) return;
+            if (HostIsElevatorMoving()) return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Busy, "the elevator is moving");
+            if (ElevatorFloor() == floor) return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.AlreadyDone, "already on floor " + floor);
             GameObject elev = ElevatorGo();
             if (HostIsRidingElevator(ins) || (elev != null && roamController.Ins != null
                 && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y)))
-                return;
+                return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Busy, "the hacker is in the elevator");
             NotifyHostCall(floor);
             elevCall.Invoke(ins, new object[] { floor });
+            return Core.Rules.RequestVerdict.Ok();
         }
 
         /// <summary>
@@ -541,13 +583,21 @@ namespace WTTG2MP.Game.Mirror
         /// start delay) whether the host is inside the cabin: if so, runs the normal sequence so both ride together;
         /// otherwise moves the cabin smoothly without grabbing the host's player.
         /// </summary>
-        public static void HostGuardRideElevator(int to)
+        public static Core.Rules.RequestVerdict HostGuardRideElevator(int to)
         {
             object ins = ElevatorIns();
             GameObject elev = ElevatorGo();
             if (ins == null || elev == null || ElevatorClose(ins) == null) throw new InvalidOperationException("elevator is not interactive");
             int from = ElevatorFloor();
-            if (HostIsElevatorMoving() || !BuildingState.IsElevatorFloor(to) || to == from) return;
+            if (!BuildingState.IsElevatorFloor(to)) return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.UnknownTarget, "floor " + to);
+            if (HostIsElevatorMoving()) return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Busy, "the elevator is moving");
+            if (to == from) return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.AlreadyDone, "already on floor " + to);
+            // Decide now, not only at departure: if the hacker stands in the cabin but cannot ride along, refuse before the
+            // guest starts its ride (sound, parenting, lock) for a cabin that would never move.
+            bool hostInCabinNow = HostIsRidingElevator(ins)
+                || (roamController.Ins != null && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y));
+            if (hostInCabinNow && !HostCanRideAlong(ins))
+                return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Busy, "the hacker is busy in the elevator");
 
             HostUnmannedMoving = true;
             HostUnmannedTarget = to;
@@ -574,8 +624,7 @@ namespace WTTG2MP.Game.Mirror
                     || (roamController.Ins != null && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), cab.transform.position.y));
                 if (hostInCabin)
                 {
-                    if (!hostRiding && roamController.Ins != null && roamController.Ins.Active
-                        && StateManager.PlayerState != PLAYER_STATE.BUSY && elevStartSeq != null)
+                    if (HostCanRideAlong(cur))
                     {
                         HostUnmannedMoving = false;
                         elevStartSeq.Invoke(cur, new object[] { from, to });
@@ -621,6 +670,7 @@ namespace WTTG2MP.Game.Mirror
                     });
                 });
             });
+            return Core.Rules.RequestVerdict.Ok();
         }
 
         static GameObject ImpostorDoor(object ins, int floor)
@@ -664,6 +714,42 @@ namespace WTTG2MP.Game.Mirror
             object ins = KeypadIns();
             if (ins == null || kpDevTrigger == null) throw new InvalidOperationException("no keypad");
             kpDevTrigger.Invoke(ins, new object[] { true });
+        }
+
+        /// <summary>
+        /// Host (Guard mode): where the object a WTTG2+ guard request acts on stands, for the validator's reach check
+        /// (the floor's call button, the keypad, the router). False when it is not found or the action has no fixed object.
+        /// </summary>
+        public static bool HostTargetPos(Core.Rules.RemoteAction action, int light, out Vec3 pos)
+        {
+            pos = default(Vec3);
+            if (!GameCompat.Plus) return false;
+            EnsureBound();
+            Component c = null;
+            switch (action)
+            {
+                case Core.Rules.RemoteAction.ElevatorCall:
+                    if (callType == null || callFloorRef == null) return false;
+                    foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(callType))
+                    {
+                        Component b = o as Component;
+                        if (b != null && callFloorRef(b) == light) { c = b; break; }
+                    }
+                    break;
+                case Core.Rules.RemoteAction.KeypadLock:
+                {
+                    object ins = KeypadIns();
+                    c = ins != null && kpLookup != null ? LiveObj(kpLookup.GetValue(ins)) as Component : null;
+                    break;
+                }
+                case Core.Rules.RemoteAction.RouterToggle:
+                case Core.Rules.RemoteAction.RouterRestart:
+                    c = RouterIns() as Component;
+                    break;
+            }
+            if (c == null) return false;
+            pos = V(c.transform.position);
+            return true;
         }
 
         // ---- Router / Sulphur / Tarot singleton helpers
@@ -929,7 +1015,7 @@ namespace WTTG2MP.Game.Mirror
 
             // Hallway camera & strong flashlight
             s.SecCamOwned = camHookBoughtRef != null && camHookBoughtRef();
-            s.StrongFlashlightOwned = GameCompat.ProductCount((HARDWARE_PRODUCTS)14) > 0;
+            s.StrongFlashlightOwned = GameCompat.ProductCount((HARDWARE_PRODUCTS)StrongFlashlightProduct) > 0;
 
             // Remote VPNs
             s.Vpns.Clear();
@@ -968,6 +1054,7 @@ namespace WTTG2MP.Game.Mirror
             EnsureBound();
             TickPendingLeaveCloseUp();
             TickPendingGuestUnlock(guestRiding);
+            if (pendingSecCam) TryInstallSecCam();
         }
 
         static void TickPendingGuestUnlock(bool guestRiding)
@@ -1091,6 +1178,7 @@ namespace WTTG2MP.Game.Mirror
                     LockControl(roamController.Ins) = true;
                     PlaySnd(sndStart);
                     guestRidingStartedFrame = Time.frameCount;
+                    guestRideFromFloor = t.ElevatorFloor;
                     MpLog.Info("elevator: guard riding with cabin to floor " + t.ElevatorTargetFloor);
                 }
             }
@@ -1117,7 +1205,9 @@ namespace WTTG2MP.Game.Mirror
             if (guestRiding && !t.ElevatorMoving && Time.frameCount > guestRidingStartedFrame)
             {
                 EndGuestRide(ref guestRiding);
-                PlaySnd(sndDing);
+                // A ride the host cancelled at departure (hacker turned busy in the cabin) never left the floor: no ding.
+                if (t.ElevatorFloor != guestRideFromFloor) PlaySnd(sndDing);
+                guestRideFromFloor = -1;
             }
 
             // Cabin door
@@ -1309,7 +1399,25 @@ namespace WTTG2MP.Game.Mirror
         static void ApplySecCam(BuildingState t)
         {
             if (!t.SecCamOwned || camHookBoughtRef == null || camHookInstall == null) return;
-            if (!camHookBoughtRef()) camHookInstall.Invoke(null, null);
+            if (!camHookBoughtRef()) TryInstallSecCam();
+        }
+
+        /// <summary>
+        /// InstallCamera sets BoughtCameras before it touches Delfalco and the PC icon, so a throw there would leave the camera
+        /// unspawned for good. Install only once both exist; until then retry from <see cref="TickGuestPending"/>.
+        /// </summary>
+        static void TryInstallSecCam()
+        {
+            pendingSecCam = false;
+            if (camHookBoughtRef == null || camHookInstall == null || camHookBoughtRef()) return;
+            bool ready = delfalcoIns != null && LiveObj(delfalcoIns.GetValue(null)) != null
+                && secCamIconRef != null && LiveObj(secCamIconRef.GetValue(null)) != null;
+            if (!ready)
+            {
+                pendingSecCam = true;
+                return;
+            }
+            camHookInstall.Invoke(null, null);
         }
 
         static void ApplyStrongFlashlight(BuildingState t, bool guardMode)

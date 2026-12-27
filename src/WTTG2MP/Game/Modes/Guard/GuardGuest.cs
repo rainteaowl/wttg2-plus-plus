@@ -233,7 +233,12 @@ namespace WTTG2MP.Game.Modes.Guard
         static void RecoverLocalUi(RemoteAction a)
         {
             if (a == RemoteAction.SensorPlace || a == RemoteAction.SensorReturn) GuardObjects.StillCarried();
-            else if (a == RemoteAction.VpnPlace || a == RemoteAction.VpnReturn) BuildingObjects.GuestStillCarriesVpn();
+            else if (a == RemoteAction.VpnPlace || a == RemoteAction.VpnReturn)
+            {
+                BuildingObjects.GuestStillCarriesVpn();
+                // the host may have placed or returned it after all (a late or lost result): follow its state again
+                if (Plugin.Instance.BuildingGuest != null) Plugin.Instance.BuildingGuest.Reapply();
+            }
             else if (a == RemoteAction.KeypadLock) BuildingObjects.ResetKeypadDisplay();
         }
 

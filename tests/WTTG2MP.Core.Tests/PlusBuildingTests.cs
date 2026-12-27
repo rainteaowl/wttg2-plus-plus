@@ -364,7 +364,7 @@ namespace WTTG2MP.Core.Tests
             var g = new GuardWorldState();
             g.Sensors.Add(new GuardSensor { Slot = 0, Where = SensorWhere.Home });
             var b = new BuildingState { RouterOwned = true, RouterActive = false };
-            b.Vpns.Add(new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Home });
+            b.Vpns.Add(new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Home, Pos = new Vec3(0.5f, 40f, 0f) });
             b.Vpns.Add(new VpnInfo { Slot = 2, Level = 2, Where = VpnWhere.Hacker });
             MirrorObservation obs = ObsWithMainDoor(false);
             Vec3 pos = new Vec3(0f, 40f, 0f);
@@ -395,6 +395,41 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 2, Pos = new Vec3(1f, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnReturn, Light = 2 }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnReturn, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Accepted);
+            Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(1f, 40f, 0f), Location = 16 }, obs, GuardCtx(pos), 1, g, b).Reason);
+        }
+
+        [Fact]
+        public void Guard_building_actions_need_the_guard_within_reach()
+        {
+            var v = new RequestValidator();
+            var g = new GuardWorldState();
+            var b = new BuildingState { RouterOwned = true, RouterActive = true, KeypadOwned = true, KeypadCode = 54321 };
+            b.Vpns.Add(new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Home, Pos = new Vec3(10f, 40f, 0f) });
+            MirrorObservation obs = ObsWithMainDoor(false);
+            Vec3 head = new Vec3(0f, 40f, 0f);
+
+            RequestContext near = GuardCtx(head);
+            near.HasTargetPos = true;
+            near.TargetPos = new Vec3(1f, 40f, 0f);
+            RequestContext far = GuardCtx(head);
+            far.HasTargetPos = true;
+            far.TargetPos = new Vec3(20f, 40f, 0f);
+
+            foreach (RequestMsg r in new[]
+            {
+                new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 },
+                new RequestMsg { Action = RemoteAction.RouterToggle },
+                new RequestMsg { Action = RemoteAction.RouterRestart },
+            })
+            {
+                Assert.True(v.Validate(r, obs, near, 1, g, b).Accepted);
+                Assert.Equal(RequestReason.TooFar, v.Validate(r, obs, far, 1, g, b).Reason);
+                Assert.True(v.Validate(r, obs, GuardCtx(head), 1, g, b).Accepted); // the host could not find the object: no check
+            }
+
+            // the remote VPN's own position decides
+            Assert.Equal(RequestReason.TooFar, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(head), 1, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(new Vec3(9f, 40f, 0f)), 1, g, b).Accepted);
         }
 
         [Fact]

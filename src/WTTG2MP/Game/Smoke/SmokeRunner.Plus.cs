@@ -63,7 +63,8 @@ namespace WTTG2MP.Game.Smoke
                     "floor " + plugin.BuildingHost.Current.ElevatorFloor + ", interactive=" + plugin.BuildingHost.Current.ElevatorInteractive);
                 if (plugin.BuildingHost.Current.ElevatorInteractive)
                 {
-                    BuildingObjects.HostCallElevator(6);
+                    Core.Rules.RequestVerdict call = BuildingObjects.HostCallElevator(6);
+                    if (!call.Accepted) MpLog.Info("smoke: elevator call to floor 6 refused: " + call.Reason + " " + call.Detail);
                     w = Wait(() => !BuildingObjects.HostIsElevatorMoving() && BuildingObjects.ElevatorFloor() == 6, 30f, r => ok = r);
                     while (w.MoveNext()) yield return null;
                     report.Add("elevator_moved_to_floor_6", ok, "floor " + BuildingObjects.ElevatorFloor());
@@ -79,7 +80,10 @@ namespace WTTG2MP.Game.Smoke
                     var buy = HarmonyLib.AccessTools.Method(GameCompat.TypeOf("KeypadManager"), "BuyKeypad");
                     if (buy != null) buy.Invoke(null, null);
                 }
-                BuildingObjects.HostLockKeypad();
+                string lockError = null;
+                try { BuildingObjects.HostLockKeypad(); }
+                catch (Exception e) { lockError = (e.InnerException ?? e).Message; }
+                report.Add("keypad_locked_on_host", lockError == null && BuildingObjects.KeypadOwned(), lockError ?? "code " + BuildingObjects.KeypadCode());
                 IEnumerator ks = Delay(1.5f);
                 while (ks.MoveNext()) yield return null;
                 s.SendChat("smoke:building:keypad:" + BuildingObjects.KeypadCode());

@@ -273,7 +273,10 @@ namespace WTTG2MP.Game
 
                 l.Add(PlusField("CamHookBehaviour", "BoughtCameras", "WTTG2+ P1: hallway camera owned"));
                 l.Add(PlusMethod("CamHookBehaviour", "InstallCamera", "WTTG2+ P1: hallway camera install"));
+                l.Add(PlusField("DelfalcoBehaviour", "Ins", "WTTG2+ P1: hallway camera install waits for Delfalco"));
+                l.Add(PlusField("AppCreator", "SecCamsIconObject", "WTTG2+ P1: hallway camera install waits for the PC icon"));
                 l.Add(Property(typeof(FlashLightBehaviour), "getFlashlight", "WTTG2+ P1: strong flashlight upgrade"));
+                l.Add(EnumValue(typeof(HARDWARE_PRODUCTS), "STRONG_FLASHLIGHT", Mirror.BuildingObjects.StrongFlashlightProduct));
 
                 foreach (string f in new[] { "currentlyOwnedVPNS", "currentRemoteVPN", "myData", "RemoteVPNWasPlaced", "RemoteVPNWasReturned" })
                     l.Add(Field(typeof(RemoteVPNManager), f, "WTTG2+ P1: remote VPN sync"));

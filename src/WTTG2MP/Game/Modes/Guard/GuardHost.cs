@@ -249,6 +249,18 @@ namespace WTTG2MP.Game.Modes.Guard
             }
         }
 
+        /// <summary>The live game state refused an action the validator's snapshot allowed (it changed in between).</summary>
+        sealed class Refused : Exception
+        {
+            public readonly RequestVerdict Verdict;
+            public Refused(RequestVerdict v) : base(v.Detail) { Verdict = v; }
+        }
+
+        static void Refuse(RequestVerdict v)
+        {
+            if (!v.Accepted) throw new Refused(v);
+        }
+
         uint IdOf(ShippedProductObject box)
         {
             uint id;
@@ -268,6 +280,7 @@ namespace WTTG2MP.Game.Modes.Guard
             bool hasHead = ghosts.TryPeerHead(out head);
             bool hostBusy = StateManager.PlayerState == PLAYER_STATE.BUSY || roamController.Ins == null || !roamController.Ins.Active;
             var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount, HostBusy = hostBusy };
+            ctx.HasTargetPos = BuildingObjects.HostTargetPos(r.Action, r.Light, out ctx.TargetPos);
             BuildingState building = GameCompat.Plus && Plugin.Instance.BuildingHost != null && Plugin.Instance.BuildingHost.HasWorld
                 ? Plugin.Instance.BuildingHost.Current : null;
             RequestReason coopNo = Coop != null ? Coop.Refuse(r) : RequestReason.Ok;
@@ -278,6 +291,10 @@ namespace WTTG2MP.Game.Modes.Guard
                 try
                 {
                     Apply(r, sync);
+                }
+                catch (Refused e)
+                {
+                    v = e.Verdict;
                 }
                 catch (Exception e)
                 {
@@ -386,10 +403,10 @@ namespace WTTG2MP.Game.Modes.Guard
                     break;
                 }
                 case RemoteAction.ElevatorCall:
-                    BuildingObjects.HostCallElevator(r.Light);
+                    Refuse(BuildingObjects.HostCallElevator(r.Light));
                     break;
                 case RemoteAction.ElevatorRide:
-                    BuildingObjects.HostGuardRideElevator(r.Light);
+                    Refuse(BuildingObjects.HostGuardRideElevator(r.Light));
                     break;
                 case RemoteAction.KeypadLock:
                     BuildingObjects.HostLockKeypad();

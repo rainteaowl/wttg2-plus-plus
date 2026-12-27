@@ -43,7 +43,12 @@ namespace WTTG2MP.Game.Patches
             if (Replay.Active) return true;
             if (IsGuardGuest())
             {
-                if (!HostSupportsBuildingSync()) return true;
+                if (!HostSupportsBuildingSync())
+                {
+                    // Older host: the ride stays local as before 1.17, but never with the 1-in-100 death roll.
+                    BuildingObjects.HostStartSafeLocalRide(id);
+                    return false;
+                }
                 BuildingObjects.LeaveElevatorCloseUp();
                 if (BuildingState.IsElevatorFloor(id) && id != BuildingObjects.ElevatorFloor())
                     Guard.Request(RemoteAction.ElevatorRide, id);

@@ -31,6 +31,9 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
         readonly RateGate dangerGate = new RateGate(4f);
         readonly Dictionary<string, DoorTrigger> doorOf = new Dictionary<string, DoorTrigger>();
         readonly Dictionary<string, GameObject> targetOf = new Dictionary<string, GameObject>();
+        /// <summary>When a target's object was last not found; looked up again after <see cref="MissingRetry"/> seconds.</summary>
+        readonly Dictionary<string, float> targetMissingAt = new Dictionary<string, float>();
+        const float MissingRetry = 5f;
         readonly Dictionary<int, string> switchArea = new Dictionary<int, string>();
         readonly HashSet<string> blocked = new HashSet<string>();
         /// <summary>The run's time: stands still while the host is paused or the operator cannot see (review M-1).</summary>
@@ -160,6 +163,7 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             cueStage = DangerStage.Calm;
             doorOf.Clear();
             targetOf.Clear();
+            targetMissingAt.Clear();
             switchArea.Clear();
             Escalation.Reset();
             if (st == null || !st.On) return;
@@ -174,6 +178,7 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             run = null;
             consoleOn = false;
             targetOf.Clear();
+            targetMissingAt.Clear();
         }
 
         /// <summary>The run's end: what is still active is missed; both see the card (switch 3).</summary>
@@ -217,7 +222,8 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             if (Time.realtimeSinceStartup - blockedAt > 0.5f) ReadBlocked();
             world.FigureBlocked = area => blocked.Contains(area);
             world.DoorClosed = DoorClosed;
-            world.TargetActive = TargetActive;
+            // WTTG2+ only (R161): its events and elevator disable scene props; the original game keeps its old behaviour.
+            world.TargetActive = GameCompat.Plus ? (Func<string, bool>)TargetActive : null;
         }
 
         static readonly string[] ElevatorHallwayRoots =
@@ -247,14 +253,22 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
         bool TargetActive(string key)
         {
             GameObject go;
-            if (!targetOf.TryGetValue(key, out go))
+            if (!targetOf.TryGetValue(key, out go) || go == null)
             {
+                float missingAt;
+                if (targetMissingAt.TryGetValue(key, out missingAt) && Time.realtimeSinceStartup - missingAt < MissingRetry) return false;
                 AnomalyTarget t = catalog != null ? catalog.Get(key) : null;
                 if (t == null || string.IsNullOrEmpty(t.Path)) return true;
                 go = PropResolver.Find(t.Path);
+                if (go == null)
+                {
+                    targetOf.Remove(key);
+                    targetMissingAt[key] = Time.realtimeSinceStartup;
+                    return false;
+                }
                 targetOf[key] = go;
+                targetMissingAt.Remove(key);
             }
-            if (go == null) return false;
             if (go.activeInHierarchy) return true;
             return GameCompat.Plus && BuildingObjects.HostIsRidingElevator() && HiddenByElevator(go.transform);
         }
