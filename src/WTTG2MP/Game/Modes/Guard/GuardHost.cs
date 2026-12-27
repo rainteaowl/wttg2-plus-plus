@@ -4,6 +4,7 @@ using UnityEngine;
 using WTTG2MP.Core.Interp;
 using WTTG2MP.Core.Protocol;
 using WTTG2MP.Core.Rules;
+using WTTG2MP.Core.Session;
 using WTTG2MP.Core.State;
 using WTTG2MP.Game.Avatar;
 using WTTG2MP.Game.Mirror;
@@ -31,6 +32,8 @@ namespace WTTG2MP.Game.Modes.Guard
         readonly List<ShippedProductObject> scratch = new List<ShippedProductObject>();
         readonly HostToasts toasts;
         readonly GhostManager ghosts;
+        HostSession sendHost;
+        Func<IMessage, bool> sendToHost;
         uint nextBoxId = 1;
         MotionSensorObject guardSensor;
         RemoteVPNObject guardVpn;
@@ -151,6 +154,8 @@ namespace WTTG2MP.Game.Modes.Guard
                     guardSensor = null;
                     guardVpn = null;
                     guardMarker = false;
+                    sendHost = null;
+                    sendToHost = null;
                 }
                 while (inbox.Count > 0)
                 {
@@ -173,7 +178,17 @@ namespace WTTG2MP.Game.Modes.Guard
             }
             if (answered && GameCompat.Plus && Plugin.Instance.BuildingHost != null)
                 Plugin.Instance.BuildingHost.Flush(s);
-            if (s.Host.HasGuest && s.Host.GuestReady) sender.Update(state, m => s.Host.Send(m));
+            if (s.Host.HasGuest && s.Host.GuestReady) sender.Update(state, SendDelegate(s.Host));
+        }
+
+        Func<IMessage, bool> SendDelegate(HostSession host)
+        {
+            if (!ReferenceEquals(sendHost, host))
+            {
+                sendHost = host;
+                sendToHost = host != null ? (Func<IMessage, bool>)host.Send : null;
+            }
+            return sendToHost;
         }
 
         bool Read()
@@ -251,7 +266,8 @@ namespace WTTG2MP.Game.Modes.Guard
             double now = MpSession.Now;
             Vec3 head;
             bool hasHead = ghosts.TryPeerHead(out head);
-            var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount };
+            bool hostBusy = StateManager.PlayerState == PLAYER_STATE.BUSY || roamController.Ins == null || !roamController.Ins.Active;
+            var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount, HostBusy = hostBusy };
             BuildingState building = GameCompat.Plus && Plugin.Instance.BuildingHost != null && Plugin.Instance.BuildingHost.HasWorld
                 ? Plugin.Instance.BuildingHost.Current : null;
             RequestReason coopNo = Coop != null ? Coop.Refuse(r) : RequestReason.Ok;

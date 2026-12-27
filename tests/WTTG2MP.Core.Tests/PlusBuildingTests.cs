@@ -145,6 +145,23 @@ namespace WTTG2MP.Core.Tests
             BuildingState hugePlacedRot = SampleBuilding();
             hugePlacedRot.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 2f, 3f), Rot = new Vec3(0f, -(BuildingState.MaxCoord + 1f), 0f) };
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = hugePlacedRot }), out t));
+
+            // Bad VPN slot (>= MaxVpns), duplicate slot, and out-of-range level (not 1..3)
+            BuildingState badVpnSlot = SampleBuilding();
+            badVpnSlot.Vpns[0] = new VpnInfo { Slot = (byte)BuildingState.MaxVpns, Level = 1, Where = VpnWhere.Home };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badVpnSlot }), out t));
+
+            BuildingState dupVpnSlot = SampleBuilding();
+            dupVpnSlot.Vpns[1] = new VpnInfo { Slot = dupVpnSlot.Vpns[0].Slot, Level = 2, Where = VpnWhere.Home };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = dupVpnSlot }), out t));
+
+            BuildingState lowVpnLevel = SampleBuilding();
+            lowVpnLevel.Vpns[0] = new VpnInfo { Slot = 0, Level = 0, Where = VpnWhere.Home };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = lowVpnLevel }), out t));
+
+            BuildingState highVpnLevel = SampleBuilding();
+            highVpnLevel.Vpns[0] = new VpnInfo { Slot = 0, Level = 4, Where = VpnWhere.Home };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = highVpnLevel }), out t));
         }
 
         [Fact]
@@ -207,19 +224,19 @@ namespace WTTG2MP.Core.Tests
 
             // Failed send returns false without advancing state or Sent; retrying succeeds
             b.KeypadLocked = false;
-            Assert.False(sender.Update(b, 1.08, m => false));
+            Assert.False(sender.Update(b, 1.13, m => false));
             Assert.Equal(3, sender.Sent);
-            Assert.True(sender.Update(b, 1.09, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sender.Update(b, 1.14, m => { sent.Add((BuildingStateMsg)m); return true; }));
             Assert.Equal(4, sender.Sent);
             Assert.False(sent[3].Full);
 
             // RequestFull forces a Full message even with unchanged state
             sender.RequestFull();
             Assert.True(sender.NeedsFull);
-            Assert.False(sender.Update(b, 1.10, m => false)); // failed full send keeps NeedsFull true
+            Assert.False(sender.Update(b, 1.15, m => false)); // failed full send keeps NeedsFull true
             Assert.True(sender.NeedsFull);
             Assert.Equal(4, sender.Sent);
-            Assert.True(sender.Update(b, 1.11, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sender.Update(b, 1.16, m => { sent.Add((BuildingStateMsg)m); return true; }));
             Assert.True(sent[4].Full);
             Assert.False(sender.NeedsFull);
             Assert.Equal(5, sender.Sent);
@@ -228,10 +245,42 @@ namespace WTTG2MP.Core.Tests
             sender.Reset();
             Assert.True(sender.NeedsFull);
             Assert.Equal(5, sender.Sent);
-            Assert.True(sender.Update(b, 1.12, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sender.Update(b, 1.17, m => { sent.Add((BuildingStateMsg)m); return true; }));
             Assert.True(sent[5].Full);
             Assert.False(sender.NeedsFull);
             Assert.Equal(6, sender.Sent);
+        }
+
+        [Fact]
+        public void Building_sender_rate_limits_flickering_discrete_changes_except_full()
+        {
+            var sender = new BuildingStateSender { MotionInterval = 0.05, DiscreteInterval = 0.05 };
+            var sent = new List<BuildingStateMsg>();
+            var b = new BuildingState { ElevatorPresent = true, ElevatorFloor = 8, ElevatorTargetFloor = 8, ElevatorY = BuildingState.ElevatorFloorY(8) };
+
+            Assert.True(sender.Update(b, 1.00, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sent[0].Full);
+
+            // Flickering discrete field within DiscreteInterval is held back until the interval passes
+            b.ElevatorRider = ElevatorRider.Host;
+            Assert.False(sender.Update(b, 1.01, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            b.ElevatorRider = ElevatorRider.None;
+            Assert.False(sender.Update(b, 1.02, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            b.ElevatorRider = ElevatorRider.Host;
+            Assert.False(sender.Update(b, 1.04, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sender.Update(b, 1.05, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.Equal(2, sender.Sent);
+            Assert.False(sent[1].Full);
+            Assert.Equal(ElevatorRider.Host, sent[1].State.ElevatorRider);
+
+            // Another discrete change right after is held back, but a Full request is exempt
+            b.ElevatorRider = ElevatorRider.None;
+            Assert.False(sender.Update(b, 1.06, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            sender.RequestFull();
+            Assert.True(sender.Update(b, 1.06, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.Equal(3, sender.Sent);
+            Assert.True(sent[2].Full);
+            Assert.Equal(ElevatorRider.None, sent[2].State.ElevatorRider);
         }
 
         static MirrorObservation ObsWithMainDoor(bool open)
@@ -279,6 +328,9 @@ namespace WTTG2MP.Core.Tests
             b.ElevatorRider = ElevatorRider.Both;
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Accepted);
+            RequestContext hostBusy = GuardCtx(cabin);
+            hostBusy.HostBusy = true;
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, hostBusy, 1, g, b).Reason);
             b.ElevatorRider = ElevatorRider.Guest;
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Accepted);
             b.ElevatorRider = ElevatorRider.None;

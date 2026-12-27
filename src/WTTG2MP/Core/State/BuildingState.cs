@@ -366,10 +366,16 @@ namespace WTTG2MP.Core.State
             int n = r.ReadByte();
             if (n > MaxVpns) throw new IOException("too many VPNs: " + n);
             Vpns.Clear();
+            byte seenSlots = 0;
             for (int i = 0; i < n; i++)
             {
                 byte slot = r.ReadByte();
+                if (slot >= MaxVpns) throw new IOException("bad VPN slot " + slot);
+                byte bit = (byte)(1 << slot);
+                if ((seenSlots & bit) != 0) throw new IOException("duplicate VPN slot " + slot);
+                seenSlots |= bit;
                 byte level = r.ReadByte();
+                if (level < 1 || level > 3) throw new IOException("bad VPN level " + level);
                 byte where = r.ReadByte();
                 if (where > (byte)VpnWhere.Guard) throw new IOException("bad VPN state " + where);
                 Vec3 pos = Protocol.Codec.ReadVec3(r);
@@ -409,16 +415,19 @@ namespace WTTG2MP.Core.State
     }
 
     /// <summary>
-    /// Host side: sends <see cref="Protocol.BuildingStateMsg"/> after Ready (Full), immediately whenever discrete building
-    /// state changes, and at up to 20 Hz while only continuous elevator position/door angle changes.
+    /// Host side: sends <see cref="Protocol.BuildingStateMsg"/> after Ready (Full), when discrete building state changes
+    /// (throttled by <see cref="DiscreteInterval"/> so flickering fields cannot flood), and at up to 20 Hz while only
+    /// continuous elevator position/door angle changes.
     /// </summary>
     public sealed class BuildingStateSender
     {
         public double MotionInterval = 0.05;
+        public double DiscreteInterval = 0.05;
 
         BuildingState lastSent;
         bool needFull = true;
         double lastSentAt = -100;
+        double lastDiscreteSentAt = -100;
 
         public int Sent { get; private set; }
         public bool NeedsFull { get { return needFull || lastSent == null; } }
@@ -430,6 +439,7 @@ namespace WTTG2MP.Core.State
             lastSent = null;
             needFull = true;
             lastSentAt = -100;
+            lastDiscreteSentAt = -100;
         }
 
         public bool Update(BuildingState current, double now, Func<Protocol.IMessage, bool> send)
@@ -437,16 +447,24 @@ namespace WTTG2MP.Core.State
             if (current == null) return false;
             bool full = NeedsFull;
             bool discrete = full || !lastSent.DiscreteSameAs(current);
-            if (!discrete)
+            if (!full)
             {
-                if (lastSent.SameAs(current)) return false;
-                if (now - lastSentAt < MotionInterval) return false;
+                if (discrete)
+                {
+                    if (now - lastDiscreteSentAt < DiscreteInterval) return false;
+                }
+                else
+                {
+                    if (lastSent.SameAs(current)) return false;
+                    if (now - lastSentAt < MotionInterval) return false;
+                }
             }
             if (!send(new Protocol.BuildingStateMsg { State = current.Clone(), Full = full })) return false;
             if (lastSent == null) lastSent = current.Clone();
             else lastSent.CopyFrom(current);
             needFull = false;
             lastSentAt = now;
+            if (discrete) lastDiscreteSentAt = now;
             Sent++;
             return true;
         }

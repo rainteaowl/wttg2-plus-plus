@@ -82,7 +82,8 @@ namespace WTTG2MP.Game.Patches
         /// <summary>CustomElevatorManager.CallElevator(int flor): host remembers the call target while the cabin travels.</summary>
         public static void ElevatorCallPostfix(int flor)
         {
-            if (Plugin.Instance != null && Plugin.Instance.Session != null && Plugin.Instance.Session.OwnsWorld)
+            MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
+            if (s != null && s.Active && s.OwnsWorld)
                 BuildingObjects.NotifyHostCall(flor);
         }
 

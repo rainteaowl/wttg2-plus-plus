@@ -106,6 +106,8 @@ namespace WTTG2MP.Core.Rules
         public Interp.Vec3 GuardHead;
         /// <summary>How many PLAYER_LOCATION values the game defines (mode A; a placed sensor's location must be one of them).</summary>
         public int LocationCount;
+        /// <summary>The host player cannot ride along right now (BUSY or roam controller inactive).</summary>
+        public bool HostBusy;
     }
 
     public struct RequestVerdict
@@ -351,6 +353,8 @@ namespace WTTG2MP.Core.Rules
                         return RequestVerdict.No(RequestReason.Busy, "the hacker is in the elevator");
                     if (r.Action == RemoteAction.ElevatorRide)
                     {
+                        if ((building.ElevatorRider & ElevatorRider.Host) != 0 && ctx.HostBusy)
+                            return RequestVerdict.No(RequestReason.Busy, "the hacker is busy in the elevator");
                         if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");
                         if (!BuildingState.IsInsideElevator(ctx.GuardHead, building.ElevatorY))
                             return RequestVerdict.No(RequestReason.TooFar, "step inside the elevator");

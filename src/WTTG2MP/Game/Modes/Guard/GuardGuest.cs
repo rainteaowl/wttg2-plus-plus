@@ -219,6 +219,7 @@ namespace WTTG2MP.Game.Modes.Guard
 
         public void RequestVpn(RemoteVPNObject v, RemoteAction a, Vector3 pos, Vector3 rot)
         {
+            if (a == RemoteAction.VpnPlace && tracker.IsOpen(RemoteAction.VpnPlace)) return;
             int slot = BuildingObjects.VpnSlotOf(v);
             if (slot < 0)
             {
@@ -247,7 +248,7 @@ namespace WTTG2MP.Game.Modes.Guard
             }
             if (tracker.IsOpen(a))
             {
-                RecoverLocalUi(a);
+                if (a != RemoteAction.VpnPlace) RecoverLocalUi(a);
                 return false;
             }
             RequestMsg r = tracker.Create(a, arg, null, MpSession.Now);

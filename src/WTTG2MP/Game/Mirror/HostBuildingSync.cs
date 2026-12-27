@@ -1,6 +1,7 @@
 using System;
 using WTTG2MP.Core.Interp;
 using WTTG2MP.Core.Protocol;
+using WTTG2MP.Core.Session;
 using WTTG2MP.Core.State;
 using WTTG2MP.Game.Avatar;
 
@@ -15,6 +16,8 @@ namespace WTTG2MP.Game.Mirror
     {
         readonly BuildingState state = new BuildingState();
         readonly BuildingStateSender sender = new BuildingStateSender();
+        HostSession sendHost;
+        Func<IMessage, bool> sendToHost;
         bool wasLive;
         bool readyInThisWorld;
         int readErrors;
@@ -39,6 +42,8 @@ namespace WTTG2MP.Game.Mirror
                 {
                     wasLive = false;
                     readyInThisWorld = false;
+                    sendHost = null;
+                    sendToHost = null;
                     state.Reset();
                     sender.Reset();
                     BuildingObjects.ClearSceneCache();
@@ -85,11 +90,21 @@ namespace WTTG2MP.Game.Mirror
             }
         }
 
+        Func<IMessage, bool> SendDelegate(HostSession host)
+        {
+            if (!ReferenceEquals(sendHost, host))
+            {
+                sendHost = host;
+                sendToHost = host != null ? (Func<IMessage, bool>)host.Send : null;
+            }
+            return sendToHost;
+        }
+
         public void Flush(MpSession s)
         {
             if (!GameCompat.Plus || !wasLive || s == null || !s.SendsWorld || !s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
             bool wasFull = sender.NeedsFull;
-            if (sender.Update(state, MpSession.Now, m => s.Host.Send(m)) && wasFull)
+            if (sender.Update(state, MpSession.Now, SendDelegate(s.Host)) && wasFull)
                 MpLog.Info("sent WTTG2+ building state: " + state.Summary());
         }
     }

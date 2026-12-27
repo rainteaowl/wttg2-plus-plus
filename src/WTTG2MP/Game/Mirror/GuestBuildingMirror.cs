@@ -51,9 +51,12 @@ namespace WTTG2MP.Game.Mirror
 
         public void Reset()
         {
-            BuildingObjects.EndGuestRide(ref guestRiding);
-            BuildingObjects.ResetGuestState();
-            BuildingObjects.GuestDropCarriedVpn();
+            if (wasLive)
+            {
+                BuildingObjects.EndGuestRide(ref guestRiding);
+                BuildingObjects.ResetGuestState();
+                BuildingObjects.GuestDropCarriedVpn();
+            }
             target = null;
             targetFull = false;
             discreteDirty = false;
@@ -69,8 +72,8 @@ namespace WTTG2MP.Game.Mirror
             {
                 if (wasLive)
                 {
-                    wasLive = false;
                     Reset();
+                    wasLive = false;
                     BuildingObjects.ClearSceneCache();
                 }
                 return;
@@ -85,10 +88,14 @@ namespace WTTG2MP.Game.Mirror
             if (!s.IsGuestActive || s.Guest == null || !s.Guest.IsConnected)
             {
                 // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride,
-                // and do not apply stale targets (which may still have ElevatorMoving == true).
+                // and drop stale targets so reconnect waits for the fresh Full sent on Ready.
                 BuildingObjects.EndGuestRide(ref guestRiding);
                 BuildingObjects.ReleaseGuestElevatorCloseLock();
                 BuildingObjects.TickGuestPending(guestRiding);
+                target = null;
+                targetFull = false;
+                discreteDirty = false;
+                pendingVpnTake = -1;
                 return;
             }
             if (pendingVpnTake >= 0 && MpSession.Now - pendingVpnAt > 6.0) pendingVpnTake = -1;
@@ -103,7 +110,7 @@ namespace WTTG2MP.Game.Mirror
             Replay.Begin();
             try
             {
-                BuildingObjects.Apply(target, full, dirty, guardMode, ref guestRiding, ref pendingVpnTake);
+                BuildingObjects.Apply(target, full, dirty, guardMode, ref guestRiding, ref pendingVpnTake, ref errors);
             }
             catch (Exception e)
             {
