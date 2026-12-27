@@ -143,6 +143,7 @@ namespace WTTG2MP.Game.Modes.Guard
             {
                 if (wasLive)
                 {
+                    ReturnCarried("guard session ended");
                     wasLive = false;
                     sender.Reset();
                     validator.Reset();
@@ -389,10 +390,14 @@ namespace WTTG2MP.Game.Modes.Guard
                     guardVpn = BuildingObjects.HostTakeVpn(r.Light);
                     break;
                 case RemoteAction.VpnPlace:
+                    if (guardVpn == null || BuildingObjects.VpnSlotOf(guardVpn) != r.Light)
+                        throw new InvalidOperationException("guard does not carry remote VPN " + r.Light);
                     BuildingObjects.HostPlaceVpn(guardVpn, r.Pos, r.Rot);
                     guardVpn = null;
                     break;
                 case RemoteAction.VpnReturn:
+                    if (guardVpn == null || BuildingObjects.VpnSlotOf(guardVpn) != r.Light)
+                        throw new InvalidOperationException("guard does not carry remote VPN " + r.Light);
                     BuildingObjects.SendVpnHome(guardVpn);
                     guardVpn = null;
                     break;

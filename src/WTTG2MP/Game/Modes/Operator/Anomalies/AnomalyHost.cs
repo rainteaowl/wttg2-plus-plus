@@ -30,6 +30,7 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
         readonly AnomalyWorld world = new AnomalyWorld();
         readonly RateGate dangerGate = new RateGate(4f);
         readonly Dictionary<string, DoorTrigger> doorOf = new Dictionary<string, DoorTrigger>();
+        readonly Dictionary<string, GameObject> targetOf = new Dictionary<string, GameObject>();
         readonly Dictionary<int, string> switchArea = new Dictionary<int, string>();
         readonly HashSet<string> blocked = new HashSet<string>();
         /// <summary>The run's time: stands still while the host is paused or the operator cannot see (review M-1).</summary>
@@ -158,6 +159,7 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             lastMeter = -1f;
             cueStage = DangerStage.Calm;
             doorOf.Clear();
+            targetOf.Clear();
             switchArea.Clear();
             Escalation.Reset();
             if (st == null || !st.On) return;
@@ -171,6 +173,7 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             if (run != null && !scored) Score(s, reason);
             run = null;
             consoleOn = false;
+            targetOf.Clear();
         }
 
         /// <summary>The run's end: what is still active is missed; both see the card (switch 3).</summary>
@@ -217,14 +220,43 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             world.TargetActive = TargetActive;
         }
 
+        static readonly string[] ElevatorHallwayRoots =
+        {
+            "WTTG2_AB_mainHall",
+            "WTTG2_AB_EmptyFloor1",
+            "WTTG2_AB_EmptyFloor2",
+            "WTTG2_AB_EmptyFloor3",
+            "WTTG2_AB_EmptyFloor4",
+            "WTTG2_AB_lobbyHallWay",
+        };
+
+        /// <summary>True when <paramref name="t"/> is inactive only because WTTG2+ hid one of the six hallway roots during an elevator ride.</summary>
+        static bool HiddenByElevator(Transform t)
+        {
+            bool sawHallway = false;
+            for (Transform p = t; p != null; p = p.parent)
+            {
+                if (p.gameObject.activeSelf) continue;
+                if (Array.IndexOf(ElevatorHallwayRoots, p.name) >= 0) sawHallway = true;
+                else return false;
+            }
+            return sawHallway;
+        }
+
         /// <summary>False when a prop/door/lamp target's scene object was disabled (e.g. WTTG2+ Christmas event disables coffeeTable).</summary>
         bool TargetActive(string key)
         {
-            if (GameCompat.Plus && BuildingObjects.HostIsElevatorMoving()) return true; // WTTG2+ temporarily hides hallways mid-ride
-            AnomalyTarget t = catalog != null ? catalog.Get(key) : null;
-            if (t == null || string.IsNullOrEmpty(t.Path)) return true;
-            GameObject go = PropResolver.Find(t.Path);
-            return go != null && go.activeInHierarchy;
+            GameObject go;
+            if (!targetOf.TryGetValue(key, out go))
+            {
+                AnomalyTarget t = catalog != null ? catalog.Get(key) : null;
+                if (t == null || string.IsNullOrEmpty(t.Path)) return true;
+                go = PropResolver.Find(t.Path);
+                targetOf[key] = go;
+            }
+            if (go == null) return false;
+            if (go.activeInHierarchy) return true;
+            return GameCompat.Plus && BuildingObjects.HostIsRidingElevator() && HiddenByElevator(go.transform);
         }
 
         void MapSwitches(HostWorldSync sync)

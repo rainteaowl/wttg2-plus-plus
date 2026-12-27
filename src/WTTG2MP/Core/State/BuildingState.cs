@@ -52,7 +52,8 @@ namespace WTTG2MP.Core.State
         public const byte FormatVersion = 1;
         public const int MaxVpns = 8;
         public const int MaxKeypadCode = 99999;
-        public const int MaxTarotCards = 10;
+        public const int MaxTarotCards = 64;
+        public const float MaxCoord = 100000f;
         public const byte KilledLightsAllMask = 0x1F; // 5 apartment light switches (lightSwitch01..05)
         public const byte ImpostorDoorsAllMask = 0x3F; // 6 built floors (1, 3, 5, 6, 8, 10)
         public const float SamePlace = 0.05f;
@@ -98,7 +99,7 @@ namespace WTTG2MP.Core.State
         public bool RouterLocked;
         public bool TarotOwned;
         public bool TarotOnTable;
-        public byte TarotCardsLeft;
+        public byte TarotCardsPulled;
         public bool SecCamOwned;
         public bool StrongFlashlightOwned;
 
@@ -197,7 +198,7 @@ namespace WTTG2MP.Core.State
             RouterLocked = false;
             TarotOwned = false;
             TarotOnTable = false;
-            TarotCardsLeft = 0;
+            TarotCardsPulled = 0;
             SecCamOwned = false;
             StrongFlashlightOwned = false;
             Vpns.Clear();
@@ -229,7 +230,7 @@ namespace WTTG2MP.Core.State
             RouterLocked = o.RouterLocked;
             TarotOwned = o.TarotOwned;
             TarotOnTable = o.TarotOnTable;
-            TarotCardsLeft = o.TarotCardsLeft;
+            TarotCardsPulled = o.TarotCardsPulled;
             SecCamOwned = o.SecCamOwned;
             StrongFlashlightOwned = o.StrongFlashlightOwned;
             Vpns.Clear();
@@ -256,7 +257,7 @@ namespace WTTG2MP.Core.State
                 || KilledLightsMask != o.KilledLightsMask
                 || SulphurCount != o.SulphurCount
                 || RouterOwned != o.RouterOwned || RouterActive != o.RouterActive || RouterSwitch != o.RouterSwitch || RouterJammed != o.RouterJammed || RouterLocked != o.RouterLocked
-                || TarotOwned != o.TarotOwned || TarotOnTable != o.TarotOnTable || TarotCardsLeft != o.TarotCardsLeft
+                || TarotOwned != o.TarotOwned || TarotOnTable != o.TarotOnTable || TarotCardsPulled != o.TarotCardsPulled
                 || SecCamOwned != o.SecCamOwned || StrongFlashlightOwned != o.StrongFlashlightOwned
                 || Vpns.Count != o.Vpns.Count)
                 return false;
@@ -303,7 +304,7 @@ namespace WTTG2MP.Core.State
             w.Write(RouterLocked);
             w.Write(TarotOwned);
             w.Write(TarotOnTable);
-            w.Write(TarotCardsLeft);
+            w.Write(TarotCardsPulled);
             w.Write(SecCamOwned);
             w.Write(StrongFlashlightOwned);
             w.Write((byte)Vpns.Count);
@@ -357,8 +358,8 @@ namespace WTTG2MP.Core.State
             RouterLocked = r.ReadBoolean();
             TarotOwned = r.ReadBoolean();
             TarotOnTable = r.ReadBoolean();
-            TarotCardsLeft = r.ReadByte();
-            if (TarotCardsLeft > MaxTarotCards) throw new IOException("bad tarot cards " + TarotCardsLeft);
+            TarotCardsPulled = r.ReadByte();
+            if (TarotCardsPulled > MaxTarotCards) throw new IOException("bad tarot cards " + TarotCardsPulled);
             SecCamOwned = r.ReadBoolean();
             StrongFlashlightOwned = r.ReadBoolean();
             int n = r.ReadByte();
@@ -372,9 +373,16 @@ namespace WTTG2MP.Core.State
                 if (where > (byte)VpnWhere.Guard) throw new IOException("bad VPN state " + where);
                 Vec3 pos = Protocol.Codec.ReadVec3(r);
                 Vec3 rot = Protocol.Codec.ReadVec3(r);
+                if (!Finite(pos) || !Finite(rot)) throw new IOException("bad VPN coordinates");
+                if (where == (byte)VpnWhere.Placed && (!InRange(pos) || !InRange(rot)))
+                    throw new IOException("VPN coordinates out of range");
                 Vpns.Add(new VpnInfo { Slot = slot, Level = level, Where = (VpnWhere)where, Pos = pos, Rot = rot });
             }
         }
+
+        static bool Finite(float f) { return !float.IsNaN(f) && !float.IsInfinity(f); }
+        static bool Finite(Vec3 v) { return Finite(v.X) && Finite(v.Y) && Finite(v.Z); }
+        static bool InRange(Vec3 v) { return Math.Abs(v.X) <= MaxCoord && Math.Abs(v.Y) <= MaxCoord && Math.Abs(v.Z) <= MaxCoord; }
 
         public string Summary()
         {
@@ -389,7 +397,7 @@ namespace WTTG2MP.Core.State
             if (KilledLightsMask != 0) sb.Append(", killed lights 0x").Append(KilledLightsMask.ToString("x"));
             if (SulphurCount > 0) sb.Append(", sulphur ").Append(SulphurCount);
             if (RouterOwned) sb.Append(", router ").Append(RouterActive ? "ch" + RouterSwitch : "off").Append(RouterJammed ? "(jammed)" : "");
-            if (TarotOwned) sb.Append(", tarot ").Append(TarotOnTable ? TarotCardsLeft + " left" : "empty");
+            if (TarotOwned) sb.Append(", tarot ").Append(TarotOnTable ? TarotCardsPulled + " pulled" : "empty");
             if (SecCamOwned) sb.Append(", seccam");
             if (StrongFlashlightOwned) sb.Append(", strong torch");
             int ownedVpns = 0;
@@ -412,6 +420,7 @@ namespace WTTG2MP.Core.State
         double lastSentAt = -100;
 
         public int Sent { get; private set; }
+        public bool NeedsFull { get { return needFull || lastSent == null; } }
 
         public void RequestFull() { needFull = true; }
 
@@ -425,13 +434,14 @@ namespace WTTG2MP.Core.State
         public bool Update(BuildingState current, double now, Func<Protocol.IMessage, bool> send)
         {
             if (current == null) return false;
-            bool discrete = needFull || lastSent == null || !lastSent.DiscreteSameAs(current);
+            bool full = NeedsFull;
+            bool discrete = full || !lastSent.DiscreteSameAs(current);
             if (!discrete)
             {
                 if (lastSent.SameAs(current)) return false;
                 if (now - lastSentAt < MotionInterval) return false;
             }
-            if (!send(new Protocol.BuildingStateMsg { State = current.Clone(), Full = needFull })) return false;
+            if (!send(new Protocol.BuildingStateMsg { State = current.Clone(), Full = full })) return false;
             if (lastSent == null) lastSent = current.Clone();
             else lastSent.CopyFrom(current);
             needFull = false;

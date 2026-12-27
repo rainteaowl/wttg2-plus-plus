@@ -58,7 +58,7 @@ namespace WTTG2MP.Game.Mirror
                 Vec3 head = new Vec3();
                 bool hasHead = ghosts != null && ghosts.TryPeerHead(out head);
                 BuildingObjects.Read(state, hasHead, head, guardVpn);
-                if (ghosts != null && s.Mode == ModeId.Guard) ghosts.PeerStrongFlashlight = state.StrongFlashlightOwned;
+                if (ghosts != null && (s.Mode == ModeId.Guard || s.Solo)) ghosts.PeerStrongFlashlight = state.StrongFlashlightOwned;
             }
             catch (Exception e)
             {
@@ -88,7 +88,7 @@ namespace WTTG2MP.Game.Mirror
         public void Flush(MpSession s)
         {
             if (!GameCompat.Plus || !wasLive || s == null || !s.SendsWorld || !s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
-            bool wasFull = sender.Sent == 0;
+            bool wasFull = sender.NeedsFull;
             if (sender.Update(state, MpSession.Now, m => s.Host.Send(m)) && wasFull)
                 MpLog.Info("sent WTTG2+ building state: " + state.Summary());
         }

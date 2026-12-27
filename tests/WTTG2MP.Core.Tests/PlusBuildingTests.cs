@@ -45,7 +45,7 @@ namespace WTTG2MP.Core.Tests
                 RouterJammed = true,
                 TarotOwned = true,
                 TarotOnTable = true,
-                TarotCardsLeft = 7,
+                TarotCardsPulled = 3,
                 SecCamOwned = true,
                 StrongFlashlightOwned = true,
             };
@@ -66,17 +66,37 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(ElevatorRider.Both, decoded.State.ElevatorRider);
             Assert.Equal(3, decoded.State.Vpns.Count);
             Assert.Equal(VpnWhere.Guard, decoded.State.Vpns[2].Where);
+            Assert.Equal(3, decoded.State.TarotCardsPulled);
             Assert.Contains("elevator F8->F1", decoded.State.Summary());
             Assert.Contains("keypad locked 42019", decoded.State.Summary());
+            Assert.Contains("tarot 3 pulled", decoded.State.Summary());
+
+            // Tarot counts above 10 (up to MaxTarotCards) round-trip cleanly
+            BuildingState thirty = SampleBuilding();
+            thirty.TarotCardsPulled = 30;
+            Assert.Equal(30, RoundTrip(new BuildingStateMsg { State = thirty }).State.TarotCardsPulled);
         }
 
         [Fact]
         public void Building_state_rejects_malformed_wire_values()
         {
             MsgType t;
+            // FormatVersion 0 (byte 0 = MsgType, byte 1 = Full, byte 2 = FormatVersion)
+            byte[] badVer = Codec.Encode(new BuildingStateMsg { State = SampleBuilding() });
+            badVer[2] = 0;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(badVer, out t));
+
             BuildingState badFloor = SampleBuilding();
             badFloor.ElevatorFloor = 7; // unbuilt floor
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badFloor }), out t));
+
+            BuildingState badTargetFloor = SampleBuilding();
+            badTargetFloor.ElevatorTargetFloor = 2; // unbuilt floor
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badTargetFloor }), out t));
+
+            BuildingState badRider = SampleBuilding();
+            badRider.ElevatorRider = (ElevatorRider)4;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badRider }), out t));
 
             BuildingState badCode = SampleBuilding();
             badCode.KeypadCode = 100000;
@@ -87,12 +107,64 @@ namespace WTTG2MP.Core.Tests
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badSwitch }), out t));
 
             BuildingState badTarot = SampleBuilding();
-            badTarot.TarotCardsLeft = 11;
+            badTarot.TarotCardsPulled = (byte)(BuildingState.MaxTarotCards + 1);
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badTarot }), out t));
 
             BuildingState badY = SampleBuilding();
             badY.ElevatorY = float.NaN;
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badY }), out t));
+
+            BuildingState badVpnWhere = SampleBuilding();
+            badVpnWhere.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = (VpnWhere)5 };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badVpnWhere }), out t));
+
+            // Vpns.Count > MaxVpns: overwrite the trailing count byte of a 0-VPN building state
+            BuildingState zeroVpns = SampleBuilding();
+            zeroVpns.Vpns.Clear();
+            byte[] tooManyVpns = Codec.Encode(new BuildingStateMsg { State = zeroVpns });
+            tooManyVpns[tooManyVpns.Length - 1] = (byte)(BuildingState.MaxVpns + 1);
+            Assert.Throws<ProtocolException>(() => Codec.Decode(tooManyVpns, out t));
+
+            // Non-finite VPN Pos / Rot and out-of-range placed VPN coordinates
+            BuildingState nanPos = SampleBuilding();
+            nanPos.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(float.NaN, 0f, 0f) };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = nanPos }), out t));
+
+            BuildingState infPos = SampleBuilding();
+            infPos.Vpns[1] = new VpnInfo { Slot = 2, Level = 2, Where = VpnWhere.Home, Pos = new Vec3(0f, float.PositiveInfinity, 0f) };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = infPos }), out t));
+
+            BuildingState infRot = SampleBuilding();
+            infRot.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 2f, 3f), Rot = new Vec3(0f, 0f, float.NegativeInfinity) };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = infRot }), out t));
+
+            BuildingState hugePlaced = SampleBuilding();
+            hugePlaced.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(BuildingState.MaxCoord + 1f, 0f, 0f) };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = hugePlaced }), out t));
+
+            BuildingState hugePlacedRot = SampleBuilding();
+            hugePlacedRot.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 2f, 3f), Rot = new Vec3(0f, -(BuildingState.MaxCoord + 1f), 0f) };
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = hugePlacedRot }), out t));
+        }
+
+        [Fact]
+        public void DiscreteSameAs_detects_placed_vpn_position_and_rotation_changes()
+        {
+            BuildingState a = SampleBuilding();
+            BuildingState b = a.Clone();
+            Assert.True(a.DiscreteSameAs(b));
+
+            b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1.5f, 40f, -2f), Rot = new Vec3(0f, 90f, 0f) };
+            Assert.False(a.DiscreteSameAs(b));
+
+            b = a.Clone();
+            b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 40f, -2f), Rot = new Vec3(0f, 100f, 0f) };
+            Assert.False(a.DiscreteSameAs(b));
+
+            // Non-placed VPN coordinate drift does not trigger a discrete diff
+            b = a.Clone();
+            b.Vpns[1] = new VpnInfo { Slot = 2, Level = 2, Where = VpnWhere.Home, Pos = new Vec3(5f, 40f, 5f) };
+            Assert.True(a.DiscreteSameAs(b));
         }
 
         [Fact]
@@ -131,6 +203,35 @@ namespace WTTG2MP.Core.Tests
             b.KeypadCode = 12345;
             Assert.True(sender.Update(b, 1.07, m => { sent.Add((BuildingStateMsg)m); return true; }));
             Assert.Equal(3, sender.Sent);
+            Assert.False(sender.NeedsFull);
+
+            // Failed send returns false without advancing state or Sent; retrying succeeds
+            b.KeypadLocked = false;
+            Assert.False(sender.Update(b, 1.08, m => false));
+            Assert.Equal(3, sender.Sent);
+            Assert.True(sender.Update(b, 1.09, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.Equal(4, sender.Sent);
+            Assert.False(sent[3].Full);
+
+            // RequestFull forces a Full message even with unchanged state
+            sender.RequestFull();
+            Assert.True(sender.NeedsFull);
+            Assert.False(sender.Update(b, 1.10, m => false)); // failed full send keeps NeedsFull true
+            Assert.True(sender.NeedsFull);
+            Assert.Equal(4, sender.Sent);
+            Assert.True(sender.Update(b, 1.11, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sent[4].Full);
+            Assert.False(sender.NeedsFull);
+            Assert.Equal(5, sender.Sent);
+
+            // Reset sets NeedsFull without clearing Sent (next world still logs its full send)
+            sender.Reset();
+            Assert.True(sender.NeedsFull);
+            Assert.Equal(5, sender.Sent);
+            Assert.True(sender.Update(b, 1.12, m => { sent.Add((BuildingStateMsg)m); return true; }));
+            Assert.True(sent[5].Full);
+            Assert.False(sender.NeedsFull);
+            Assert.Equal(6, sender.Sent);
         }
 
         static MirrorObservation ObsWithMainDoor(bool open)
@@ -170,9 +271,12 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 8 }, obs, GuardCtx(hallway), 1, g, b).Reason);
             Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 4 }, obs, GuardCtx(hallway), 1, g, b).Reason);
 
-            // Ride requires standing inside cabin
+            // Ride requires standing inside cabin and a known guard head
             Assert.Equal(RequestReason.TooFar, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Accepted);
+            RequestContext noHead = GuardCtx(cabin);
+            noHead.HasGuardHead = false;
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, noHead, 1, g, b).Reason);
 
             b.ElevatorMoving = true;
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, GuardCtx(hallway), 1, g, b).Reason);
@@ -213,11 +317,45 @@ namespace WTTG2MP.Core.Tests
             // VPN take, place and return; cannot carry both a sensor and a VPN
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Accepted);
             Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 2 }, obs, GuardCtx(pos), 1, g, b).Reason);
+
+            // Carrying a sensor refuses VpnTake
+            g.Sensors[0] = new GuardSensor { Slot = 0, Where = SensorWhere.Guard };
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Reason);
+            g.Sensors[0] = new GuardSensor { Slot = 0, Where = SensorWhere.Home };
+
             b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Guard };
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.SensorTake, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(1f, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Accepted);
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(float.NaN, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.Equal(RequestReason.TooFar, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(10f, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 2, Pos = new Vec3(1f, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Reason);
+            Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnReturn, Light = 2 }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnReturn, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Accepted);
+        }
+
+        [Fact]
+        public void Guard_building_actions_reject_missing_building_state_and_non_guard_mode()
+        {
+            var v = new RequestValidator();
+            var g = new GuardWorldState();
+            MirrorObservation obs = ObsWithMainDoor(false);
+            Vec3 pos = new Vec3(0f, 40f, 0f);
+            RemoteAction[] plusActions =
+            {
+                RemoteAction.ElevatorCall, RemoteAction.ElevatorRide, RemoteAction.KeypadLock,
+                RemoteAction.RouterToggle, RemoteAction.RouterRestart,
+                RemoteAction.VpnTake, RemoteAction.VpnPlace, RemoteAction.VpnReturn,
+            };
+
+            // Guard mode with building == null refuses every new building action as UnknownTarget
+            foreach (RemoteAction a in plusActions)
+                Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = a, Light = 1 }, obs, GuardCtx(pos), 1, g, null).Reason);
+
+            // Non-guard mode (Operator) returns NotGuard for every new building action
+            var opCtx = new RequestContext { Live = true, OperatorMode = true, RemoteActionsEnabled = true };
+            BuildingState b = SampleBuilding();
+            foreach (RemoteAction a in plusActions)
+                Assert.Equal(RequestReason.NotGuard, v.Validate(new RequestMsg { Action = a, Light = 1 }, obs, opCtx, 1, g, b).Reason);
         }
 
         [Fact]
@@ -301,16 +439,56 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void Anomaly_scheduler_skips_inactive_targets()
+        {
+            var cams = new List<AnchorSpec> { CameraTable.Defaults()[0] };
+            var targets = new List<AnomalyTarget>
+            {
+                new AnomalyTarget("apartment.coffeetable", TargetKind.Prop, "apartment", "path/coffee", 1.1f, false, 0f, 40f, 0f, cams[0].Name),
+                new AnomalyTarget("apartment.couch", TargetKind.Prop, "apartment", "path/couch", 3.1f, false, 1f, 40f, 0f, cams[0].Name),
+            };
+            var cat = new AnomalyCatalog(targets, cams);
+            var scheduler = new AnomalyScheduler(PresetRules.For(AnomalyDifficulty.Normal), cat, 7);
+            var active = new List<ActiveAnomaly>();
+
+            // Only couch is active (coffeeTable and camera fault are inactive) -> Pick always chooses couch
+            var w = new AnomalyWorld { Now = 500, TargetActive = k => k == "apartment.couch" };
+            for (int i = 0; i < 20; i++)
+            {
+                AnomalyInfo picked = scheduler.Pick(w, active, (uint)(i + 1), true);
+                Assert.NotNull(picked);
+                Assert.Equal("apartment.couch", picked.Target);
+            }
+
+            // No target active -> Pick returns null
+            w.TargetActive = k => false;
+            Assert.Null(scheduler.Pick(w, active, 99, true));
+        }
+
+        [Fact]
         public void Protocol_1_17_is_required_only_for_guard_mode_on_wttg2plus()
         {
             Assert.Equal(17, ProtocolInfo.RequiredGuestMinor(ModeId.Guard, false, true));
+            Assert.Equal(17, ProtocolInfo.RequiredGuestMinor(ModeId.Guard, true, true));
             Assert.Equal(8, ProtocolInfo.RequiredGuestMinor(ModeId.Guard, false, false));
+            Assert.Equal(8, ProtocolInfo.RequiredGuestMinor(ModeId.Guard, true, false));
             Assert.Equal(15, ProtocolInfo.RequiredGuestMinor(ModeId.Operator, false, true));
+            Assert.Equal(15, ProtocolInfo.RequiredGuestMinor(ModeId.Operator, true, true));
             Assert.Equal(16, ProtocolInfo.RequiredGuestMinor(ModeId.Director, false, true));
 
             var plusGuard = new HostHandshakeContext { GameBuildId = "b", PasswordHash = "", Mode = ModeId.Guard, Plus = true };
             Assert.Equal(RejectReason.ProtocolMismatch, Handshake.Evaluate(new HelloMsg { GameBuildId = "b", Mode = ModeId.Guard, ProtoMinor = 16 }, plusGuard).Reject);
             Assert.True(Handshake.Evaluate(new HelloMsg { GameBuildId = "b", Mode = ModeId.Guard, ProtoMinor = 17 }, plusGuard).Accepted);
+
+            // Welcome carries HostProtoMinor (1.17+) and reads 0 from a 1.16 Welcome
+            WelcomeMsg back = RoundTrip(new WelcomeMsg { HostName = "h", Mode = ModeId.Guard, HostProtoMinor = 17 });
+            Assert.Equal(17, back.HostProtoMinor);
+            byte[] full = Codec.Encode(new WelcomeMsg { HostName = "h", Mode = ModeId.Guard, HostProtoMinor = 17 });
+            byte[] v16 = new byte[full.Length - 2];
+            System.Array.Copy(full, v16, v16.Length);
+            MsgType t;
+            var from16 = (WelcomeMsg)Codec.Decode(v16, out t);
+            Assert.Equal(0, from16.HostProtoMinor);
         }
     }
 }

@@ -309,6 +309,7 @@ namespace WTTG2MP.Core.Session
                 Difficulty = Difficulty,
                 Events = Events,
                 Game = Config.Game != null ? Config.Game.Clone() : new GameCapabilities(),
+                HostProtoMinor = ProtocolInfo.ProtoMinor,
             });
             // The phase in Welcome has no pause flag; follow up when paused.
             if (Paused) SendTo(conn, PhaseMessage());

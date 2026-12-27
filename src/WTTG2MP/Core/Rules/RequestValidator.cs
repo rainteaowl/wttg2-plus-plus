@@ -388,7 +388,7 @@ namespace WTTG2MP.Core.Rules
                     if (building == null) return RequestVerdict.No(RequestReason.UnknownTarget, "remote VPN " + r.Light);
                     VpnInfo v;
                     if (!building.TryVpn(r.Light, out v)) return RequestVerdict.No(RequestReason.UnknownTarget, "remote VPN " + r.Light);
-                    if (v.Where != VpnWhere.Guard) return RequestVerdict.No(RequestReason.Taken, "you do not carry it");
+                    if (v.Where != VpnWhere.Guard || building.GuardVpnSlot() != r.Light) return RequestVerdict.No(RequestReason.Taken, "you do not carry it");
                     if (r.Action == RemoteAction.VpnReturn) return RequestVerdict.Ok();
                     if (!Sane(r.Pos) || !Sane(r.Rot)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
                     if (!ctx.HasGuardHead) return RequestVerdict.No(RequestReason.Busy, "the host does not see you yet");

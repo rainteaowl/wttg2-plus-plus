@@ -19,6 +19,14 @@ namespace WTTG2MP.Game.Patches
 
         static bool IsGuardGuest() { return !Replay.Active && GuestInteractions.Active(); }
 
+        /// <summary>Protocol 1.17+ host supports WTTG2+ building sync and guard actions 17-24.</summary>
+        static bool HostSupportsBuildingSync()
+        {
+            Plugin pl = Plugin.Instance;
+            MpSession s = pl != null ? pl.Session : null;
+            return s != null && s.Guest != null && s.Guest.Welcome != null && s.Guest.Welcome.HostProtoMinor >= 17;
+        }
+
         static bool IsMirrorGuest()
         {
             if (Replay.Active) return false;
@@ -35,6 +43,7 @@ namespace WTTG2MP.Game.Patches
             if (Replay.Active) return true;
             if (IsGuardGuest())
             {
+                if (!HostSupportsBuildingSync()) return true;
                 BuildingObjects.LeaveElevatorCloseUp();
                 if (BuildingState.IsElevatorFloor(id) && id != BuildingObjects.ElevatorFloor())
                     Guard.Request(RemoteAction.ElevatorRide, id);
@@ -58,6 +67,7 @@ namespace WTTG2MP.Game.Patches
             int floor = BuildingObjects.CallFloorOf(__instance);
             if (IsGuardGuest())
             {
+                if (!HostSupportsBuildingSync()) return true;
                 if (BuildingState.IsElevatorFloor(floor) && floor != BuildingObjects.ElevatorFloor())
                     Guard.Request(RemoteAction.ElevatorCall, floor);
                 return false;
@@ -82,34 +92,46 @@ namespace WTTG2MP.Game.Patches
         /// </summary>
         public static bool KeypadCheckPrefix()
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
-            string combo = BuildingObjects.KeypadCombo();
-            if (string.IsNullOrEmpty(combo)) return false;
-            if (LookUp.Doors != null && LookUp.Doors.MainDoor != null && WorldObjects.IsOpen(LookUp.Doors.MainDoor)) return true;
-            int code = BuildingObjects.KeypadCode();
-            if (code >= 0 && code.ToString("D5") == combo)
+            if (IsGuardGuest())
             {
-                BuildingObjects.ClearKeypadCombo();
-                Guard.Request(RemoteAction.KeypadLock, code);
-                return false;
+                if (!HostSupportsBuildingSync()) return true;
+                string combo = BuildingObjects.KeypadCombo();
+                if (string.IsNullOrEmpty(combo)) return false;
+                if (LookUp.Doors != null && LookUp.Doors.MainDoor != null && WorldObjects.IsOpen(LookUp.Doors.MainDoor)) return true;
+                int code = BuildingObjects.KeypadCode();
+                if (code >= 0 && code.ToString("D5") == combo)
+                {
+                    BuildingObjects.ClearKeypadCombo();
+                    Guard.Request(RemoteAction.KeypadLock, code);
+                    return false;
+                }
+                return true;
             }
-            return true;
+            return !IsMirrorGuest();
         }
 
         /// <summary>RouterBehaviour.leftClickAction(): guard sends RouterToggle.</summary>
         public static bool RouterLeftPrefix()
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
-            Guard.Request(RemoteAction.RouterToggle, 0);
-            return false;
+            if (IsGuardGuest())
+            {
+                if (!HostSupportsBuildingSync()) return true;
+                Guard.Request(RemoteAction.RouterToggle, 0);
+                return false;
+            }
+            return !IsMirrorGuest();
         }
 
         /// <summary>RouterBehaviour.rightClickAction(): guard sends RouterRestart.</summary>
         public static bool RouterRightPrefix()
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
-            Guard.Request(RemoteAction.RouterRestart, 0);
-            return false;
+            if (IsGuardGuest())
+            {
+                if (!HostSupportsBuildingSync()) return true;
+                Guard.Request(RemoteAction.RouterRestart, 0);
+                return false;
+            }
+            return !IsMirrorGuest();
         }
 
         /// <summary>TarotCardsBehaviour.leftClickAction(): only the hacker draws tarot cards (R147).</summary>
@@ -123,25 +145,37 @@ namespace WTTG2MP.Game.Patches
         /// <summary>RemoteVPNObject.enterPlacementMode(): guard sends VpnTake.</summary>
         public static bool VpnTakePrefix(RemoteVPNObject __instance)
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
-            Guard.RequestVpn(__instance, RemoteAction.VpnTake, Vector3.zero, Vector3.zero);
-            return false;
+            if (IsGuardGuest())
+            {
+                if (!HostSupportsBuildingSync()) return true;
+                Guard.RequestVpn(__instance, RemoteAction.VpnTake, Vector3.zero, Vector3.zero);
+                return false;
+            }
+            return !IsMirrorGuest();
         }
 
         /// <summary>RemoteVPNObject.PlaceMe(Vector3, Vector3): guard sends VpnPlace.</summary>
         public static bool VpnPlacePrefix(RemoteVPNObject __instance, Vector3 SetPosition, Vector3 SetRotation)
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
-            Guard.RequestVpn(__instance, RemoteAction.VpnPlace, SetPosition, SetRotation);
-            return false;
+            if (IsGuardGuest())
+            {
+                if (!HostSupportsBuildingSync()) return true;
+                Guard.RequestVpn(__instance, RemoteAction.VpnPlace, SetPosition, SetRotation);
+                return false;
+            }
+            return !IsMirrorGuest();
         }
 
         /// <summary>RemoteVPNManager.ReturnRemoteVPN(): guard sends VpnReturn.</summary>
         public static bool VpnReturnPrefix()
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
-            Guard.RequestVpn(BuildingObjects.CarriedVpn(), RemoteAction.VpnReturn, Vector3.zero, Vector3.zero);
-            return false;
+            if (IsGuardGuest())
+            {
+                if (!HostSupportsBuildingSync()) return true;
+                Guard.RequestVpn(BuildingObjects.CarriedVpn(), RemoteAction.VpnReturn, Vector3.zero, Vector3.zero);
+                return false;
+            }
+            return !IsMirrorGuest();
         }
     }
 }

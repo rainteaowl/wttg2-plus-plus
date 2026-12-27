@@ -74,8 +74,11 @@ namespace WTTG2MP.Game.Mirror
             }
             if (!s.IsGuestActive || s.Guest == null || !s.Guest.IsConnected)
             {
-                // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride.
+                // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride,
+                // and do not apply stale targets (which may still have ElevatorMoving == true).
                 BuildingObjects.EndGuestRide(ref guestRiding);
+                BuildingObjects.TickGuestPending(guestRiding);
+                return;
             }
             if (pendingVpnTake >= 0 && MpSession.Now - pendingVpnAt > 6.0) pendingVpnTake = -1;
             if (target == null) return;

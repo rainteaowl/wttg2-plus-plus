@@ -172,9 +172,10 @@ namespace WTTG2MP.Core.Protocol
         /// in mode D's attack window too; an older director or versus guest would reject the unknown card) and the "on The Rule Of
         /// Three" refusal reason (DirectorReason value 40: Blackout is refused while the hacker is at the PC on that site; an older
         /// director or versus guest would reject the unknown reason). Both need a 1.16 guest in modes B and D;
-        /// 17 = WTTG2+ building sync (P1): BuildingState (0x2C) carries the elevator, keypad, killed lights, WTTG2+ items and
-        /// remote VPNs; new guard requests (ElevatorCall/Ride, KeypadLock, RouterToggle/Restart, VpnTake/Place/Return). Only Guard
-        /// mode on WTTG2+ requires 1.17 (older Operator/Director guests skip unknown message 0x2C).
+        /// 17 = WTTG2+ building sync (P1): BuildingState (0x2C) carries the elevator, keypad, killed lights, WTTG2+ items
+        /// (including tarot cards pulled) and remote VPNs; HostProtoMinor appended at the end of Welcome so a 1.17 guard can
+        /// gate the new requests on a 1.17+ host; new guard requests (ElevatorCall/Ride, KeypadLock, RouterToggle/Restart,
+        /// VpnTake/Place/Return). Only Guard mode on WTTG2+ requires 1.17 (older Operator/Director guests skip unknown message 0x2C).
         /// </summary>
         public const ushort ProtoMinor = 17;
         public const int DefaultPort = 26950;

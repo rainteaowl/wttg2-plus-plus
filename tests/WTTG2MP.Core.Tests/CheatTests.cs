@@ -87,6 +87,7 @@ namespace WTTG2MP.Core.Tests
             new Versus.VersusSettings().Write(new BinaryWriter(ms));
             ms.Write(new byte[2], 0, 2); // the 1.15 difficulty and date events
             new GameCapabilities().Write(new BinaryWriter(ms));
+            ms.Write(new byte[2], 0, 2); // the 1.17 host protocol minor
             return (int)ms.Length;
         }
 
