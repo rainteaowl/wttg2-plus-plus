@@ -22,7 +22,10 @@ namespace WTTG2MP.Game.Patches
         static bool IsMirrorGuest()
         {
             if (Replay.Active) return false;
-            MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
+            Plugin pl = Plugin.Instance;
+            if (pl == null) return false;
+            if (pl.GuestMirror != null && pl.GuestMirror.MirrorWorld) return true;
+            MpSession s = pl.Session;
             return s != null && s.Active && s.Role == Role.Guest && !s.OwnsWorld;
         }
 
@@ -37,13 +40,13 @@ namespace WTTG2MP.Game.Patches
                     Guard.Request(RemoteAction.ElevatorRide, id);
                 return false;
             }
-            MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
-            if (s == null || !s.Active) return true; // single player: untouched
-            if (s.Role == Role.Guest && !s.OwnsWorld)
+            if (IsMirrorGuest())
             {
                 BuildingObjects.LeaveElevatorCloseUp();
                 return false;
             }
+            MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
+            if (s == null || !s.Active) return true; // single player: untouched
             BuildingObjects.HostStartSafeLocalRide(id);
             return false;
         }
@@ -59,9 +62,9 @@ namespace WTTG2MP.Game.Patches
                     Guard.Request(RemoteAction.ElevatorCall, floor);
                 return false;
             }
+            if (IsMirrorGuest()) return false;
             MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
             if (s == null || !s.Active) return true;
-            if (s.Role == Role.Guest && !s.OwnsWorld) return false;
             if (BuildingObjects.HostIsElevatorMoving()) return false;
             return true;
         }

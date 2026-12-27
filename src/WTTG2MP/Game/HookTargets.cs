@@ -252,6 +252,7 @@ namespace WTTG2MP.Game
                 l.Add(PlusMethod("KeypadLookup", "Unlock", "WTTG2+ P1: reset keypad display after refusal"));
 
                 l.Add(Method(typeof(LightTrigger), "KILLLIGHT", "WTTG2+ P1: mirror killed apartment lights"));
+                l.Add(Field(typeof(InteractiveLight), "beforeForceOff", "WTTG2+ P1: keep killed apartment lights off after blackout recovery"));
 
                 l.Add(PlusField("SulphurInventory", "SulphurAmount", "WTTG2+ P1: sulphur stock"));
                 l.Add(PlusField("SulphurPackageObject", "Ins", "WTTG2+ P1: sulphur boxes"));

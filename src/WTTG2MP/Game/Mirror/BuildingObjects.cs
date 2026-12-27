@@ -36,6 +36,7 @@ namespace WTTG2MP.Game.Mirror
         // Killed lights (lightSwitch01..05 -> ElectricLightManager.LIGHT_LOC: BED=0, CLOSET=1, KITCHEN=3, BATHROOM=4, COMPUTER=2)
         static readonly int[] AptSwitchLightLoc = { 0, 1, 3, 4, 2 };
         static MethodInfo lightKill;
+        static FieldInfo lightBeforeForceOff;
 
         // Sulphur
         static Type sulphurInvType, sulphurPkgType;
@@ -66,20 +67,21 @@ namespace WTTG2MP.Game.Mirror
         static FieldInfo vpnOwnedList, vpnCurrent, vpnData, vpnMesh, vpnHook, vpnLevel, vpnPreviewMesh, vpnVolList;
         static FieldInfo vpnPlacedEvt, vpnReturnedEvt;
         static PropertyInfo vpnPlacedProp;
-        static MethodInfo vpnTake, vpnReturn, vpnVolClear;
+        static MethodInfo vpnTake, vpnVolClear;
 
         // Runtime cached scene references (cleared per world)
         static readonly LightTrigger[] aptSwitches = new LightTrigger[5];
         static Light elevLight;
         static bool switchesScanned;
 
-        // Host-side elevator motion tracking (for unmanned guest rides and external calls)
+        // Host-side elevator motion tracking (for unmanned guest rides and external calls; uses Time.time so pauses do not drift)
         internal static bool HostUnmannedMoving;
         internal static int HostUnmannedTarget = 8;
         internal static int HostCallTarget = -1;
         static float hostCallStartedAt = -100f;
         static float hostCallArrivedAt = -100f;
-        static float hostRidePendingUntil = -100f;
+        static bool hostRidePending;
+        static float hostRidePendingAt = -100f;
         static int hostLastRideTarget = 8;
         static int hostLastGuestRidingTick;
         static bool pendingLeaveCloseUp;
@@ -159,6 +161,7 @@ namespace WTTG2MP.Game.Mirror
             if (keypadLookupType != null) kpLookupUnlock = AccessTools.Method(keypadLookupType, "Unlock");
 
             lightKill = AccessTools.Method(typeof(LightTrigger), "KILLLIGHT");
+            lightBeforeForceOff = AccessTools.Field(typeof(InteractiveLight), "beforeForceOff");
 
             sulphurInvType = GameCompat.TypeOf("SulphurInventory");
             sulphurPkgType = GameCompat.TypeOf("SulphurPackageObject");
@@ -225,7 +228,6 @@ namespace WTTG2MP.Game.Mirror
             vpnOwnedList = AccessTools.Field(typeof(RemoteVPNManager), "currentlyOwnedVPNS");
             vpnCurrent = AccessTools.Field(typeof(RemoteVPNManager), "currentRemoteVPN");
             vpnData = AccessTools.Field(typeof(RemoteVPNManager), "myData");
-            vpnReturn = AccessTools.Method(typeof(RemoteVPNManager), "ReturnRemoteVPN");
             vpnPlacedEvt = AccessTools.Field(typeof(RemoteVPNManager), "RemoteVPNWasPlaced");
             vpnReturnedEvt = AccessTools.Field(typeof(RemoteVPNManager), "RemoteVPNWasReturned");
             vpnPlacedProp = AccessTools.Property(typeof(RemoteVPNObject), "Placed");
@@ -248,7 +250,8 @@ namespace WTTG2MP.Game.Mirror
             HostCallTarget = -1;
             hostCallStartedAt = -100f;
             hostCallArrivedAt = -100f;
-            hostRidePendingUntil = -100f;
+            hostRidePending = false;
+            hostRidePendingAt = -100f;
             hostLastRideTarget = 8;
             pendingLeaveCloseUp = false;
         }
@@ -333,20 +336,24 @@ namespace WTTG2MP.Game.Mirror
         public static void NotifyHostCall(int floor)
         {
             HostCallTarget = floor;
-            hostCallStartedAt = Time.realtimeSinceStartup;
+            hostCallStartedAt = Time.time;
             hostCallArrivedAt = -100f;
         }
 
         public static bool HostIsElevatorMoving()
         {
             if (RawElevating() || HostUnmannedMoving) return true;
-            if (Time.realtimeSinceStartup < hostRidePendingUntil) return true;
+            if (hostRidePending)
+            {
+                if (Time.time - hostRidePendingAt < 3f) return true;
+                hostRidePending = false;
+            }
             object ins = ElevatorIns();
             GameObject elev = ElevatorGo();
             if (elev != null && DOTween.IsTweening(elev.transform)) return true;
             if (HostCallTarget > 0)
             {
-                float now = Time.realtimeSinceStartup;
+                float now = Time.time;
                 if (now - hostCallStartedAt > 40f)
                 {
                     HostCallTarget = -1;
@@ -385,14 +392,15 @@ namespace WTTG2MP.Game.Mirror
                 return false;
             }
             hostLastRideTarget = to;
-            hostRidePendingUntil = Time.realtimeSinceStartup + 1.5f;
+            hostRidePending = true;
+            hostRidePendingAt = Time.time;
             var hook = closeHookGet != null ? closeHookGet.Invoke(close, null) as InteractionHook : null;
             if (hook != null) hook.ForceLock = true;
             LeaveElevatorCloseUp();
             PlaySnd(sndStart, 1f);
             GameManager.TimeSlinger.FireTimer(1.25f, () =>
             {
-                hostRidePendingUntil = -100f;
+                hostRidePending = false;
                 object cur = ElevatorIns();
                 if (cur != null && elevStartSeq != null) elevStartSeq.Invoke(cur, new object[] { from, to });
             });
@@ -410,8 +418,9 @@ namespace WTTG2MP.Game.Mirror
         }
 
         /// <summary>
-        /// Host (Guard mode): the guard pressed a floor button inside the cabin. If the host is also standing inside, run the
-        /// normal sequence so both ride together; otherwise move the cabin smoothly without grabbing the host's player.
+        /// Host (Guard mode): the guard pressed a floor button inside the cabin. Decides at departure (after the 1.25 s
+        /// start delay) whether the host is inside the cabin: if so, runs the normal sequence so both ride together;
+        /// otherwise moves the cabin smoothly without grabbing the host's player.
         /// </summary>
         public static void HostGuardRideElevator(int to)
         {
@@ -420,14 +429,6 @@ namespace WTTG2MP.Game.Mirror
             if (ins == null || elev == null || ElevatorClose(ins) == null) throw new InvalidOperationException("elevator is not interactive");
             int from = ElevatorFloor();
             if (HostIsElevatorMoving() || !BuildingState.IsElevatorFloor(to) || to == from) return;
-
-            bool hostInside = roamController.Ins != null
-                && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y);
-            if (hostInside)
-            {
-                HostStartSafeLocalRide(to);
-                return;
-            }
 
             HostUnmannedMoving = true;
             HostUnmannedTarget = to;
@@ -443,6 +444,15 @@ namespace WTTG2MP.Game.Mirror
                 if (cur == null || cab == null)
                 {
                     HostUnmannedMoving = false;
+                    return;
+                }
+                bool hostInside = roamController.Ins != null
+                    && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), cab.transform.position.y);
+                if (hostInside && elevStartSeq != null)
+                {
+                    HostUnmannedMoving = false;
+                    LeaveElevatorCloseUp();
+                    elevStartSeq.Invoke(cur, new object[] { from, to });
                     return;
                 }
                 if (elevCloseDoor != null) elevCloseDoor.Invoke(cur, null);
@@ -818,6 +828,13 @@ namespace WTTG2MP.Game.Mirror
             ApplyVpns(t, guardMode, ref pendingVpnTake);
         }
 
+        static bool GuardControlBlocked()
+        {
+            if (StateManager.PlayerState == PLAYER_STATE.BUSY) return true;
+            if (GameManager.PauseManager != null && GameManager.PauseManager.Paused) return true;
+            return Plugin.Instance != null && Plugin.Instance.OperatorGuest != null && Plugin.Instance.OperatorGuest.Engaged;
+        }
+
         static void ApplyElevator(BuildingState t, bool full, bool guardMode, ref bool guestRiding)
         {
             if (!t.ElevatorPresent)
@@ -830,7 +847,7 @@ namespace WTTG2MP.Game.Mirror
             if (eIns == null || elev == null) return;
 
             // Start riding if the elevator begins moving while the local guard stands inside the cabin
-            if (guardMode && t.ElevatorMoving && !guestRiding && roamController.Ins != null)
+            if (guardMode && t.ElevatorMoving && !guestRiding && roamController.Ins != null && !GuardControlBlocked())
             {
                 bool inside = BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y);
                 if (inside)
@@ -901,7 +918,7 @@ namespace WTTG2MP.Game.Mirror
                 if (roamController.Ins != null)
                 {
                     if (roamController.Ins.transform.parent != null) roamController.Ins.transform.SetParent(null, true);
-                    roamController.Ins.SetLock(false);
+                    if (!GuardControlBlocked()) roamController.Ins.SetLock(false);
                 }
             }
             catch (Exception e)
@@ -935,11 +952,16 @@ namespace WTTG2MP.Game.Mirror
                 LightTrigger sw = aptSwitches[i];
                 if (sw == null || sw.transform.position.y <= -100f) continue;
                 lightKill.Invoke(sw, new object[] { AptSwitchLightLoc[i] });
-                // KILLLIGHT calls InteractiveLight.TriggerLight() (a toggle); if GuestMirror already turned the lamp off, turn it back off.
+                // KILLLIGHT calls InteractiveLight.TriggerLight() (a toggle); keep the lamp off now and after blackout recovery.
                 if (sw.Lights != null)
                 {
                     for (int j = 0; j < sw.Lights.Length; j++)
-                        if (sw.Lights[j] != null && !sw.Lights[j].SetToOff) sw.Lights[j].TriggerLight();
+                    {
+                        InteractiveLight il = sw.Lights[j];
+                        if (il == null) continue;
+                        if (!il.SetToOff) il.TriggerLight();
+                        if (lightBeforeForceOff != null) lightBeforeForceOff.SetValue(il, true);
+                    }
                 }
             }
         }
@@ -1075,13 +1097,8 @@ namespace WTTG2MP.Game.Mirror
                     case VpnWhere.Home:
                         if (isCarried)
                         {
-                            if (vpnReturn != null) vpnReturn.Invoke(VpnManager, null);
-                            else
-                            {
-                                GuestDropCarriedVpn();
-                                SendVpnHome(obj);
-                            }
-                            HideGuestVpnUi();
+                            GuestDropCarriedVpn();
+                            SendVpnHome(obj);
                         }
                         else if (VpnPlaced(obj) || !VpnMeshShown(obj)) SendVpnHome(obj);
                         break;
