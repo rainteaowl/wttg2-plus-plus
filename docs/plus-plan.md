@@ -197,7 +197,7 @@ unit tests and the hook check on both games.
 - **Test:** 45 minutes in Operator and Director. The host meets at least two new killers; the guest stays connected, spawns none
   of its own, and shows a text such as "Tanner is here" even though he is still invisible.
 
-### P1. The building (M) - built, not yet played (R161)
+### P1. The building (M) - built, not yet played (R161, R162)
 
 - Elevator (position, doors, light, who rides; 1-in-100 death ride off in multiplayer), keypad, killed lights, dynamic
   elevator camera and map indicator, and inactive-prop checks for Operator + anomalies.

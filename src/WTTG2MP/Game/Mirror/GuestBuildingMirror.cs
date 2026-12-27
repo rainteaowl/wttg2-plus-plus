@@ -66,6 +66,12 @@ namespace WTTG2MP.Game.Mirror
                 BuildingObjects.ResetGuestState();
                 BuildingObjects.GuestDropCarriedVpn();
             }
+            else
+            {
+                BuildingObjects.ResetGuestState();
+            }
+            if (Plugin.Instance != null && Plugin.Instance.Ghosts != null)
+                Plugin.Instance.Ghosts.PeerStrongFlashlight = false;
             target = null;
             targetFull = false;
             discreteDirty = false;

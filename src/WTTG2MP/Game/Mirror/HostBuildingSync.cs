@@ -20,6 +20,7 @@ namespace WTTG2MP.Game.Mirror
         HostSession sendHost;
         Func<IMessage, bool> sendToHost;
         bool wasLive;
+        bool wasVersusLive;
         bool readyInThisWorld;
         int readErrors;
 
@@ -36,7 +37,7 @@ namespace WTTG2MP.Game.Mirror
         public void Update(MpSession s, GhostManager ghosts, RemoteVPNObject guardVpn)
         {
             if (!GameCompat.Plus) return;
-            bool live = GameBridge.Phase == GamePhase.Live && s.Active && s.OwnsWorld;
+            bool live = GameBridge.Phase == GamePhase.Live && s.SendsWorld;
             if (!live)
             {
                 if (wasLive)
@@ -47,10 +48,27 @@ namespace WTTG2MP.Game.Mirror
                     sendToHost = null;
                     state.Reset();
                     sender.Reset();
+                    if (ghosts != null) ghosts.PeerStrongFlashlight = false;
+                    BuildingObjects.ClearSceneCache();
+                }
+                bool versusLive = GameBridge.Phase == GamePhase.Live && s.Versus;
+                if (versusLive)
+                {
+                    if (!wasVersusLive)
+                    {
+                        wasVersusLive = true;
+                        BuildingObjects.ClearSceneCache();
+                    }
+                    BuildingObjects.TickLocalRide();
+                }
+                else if (wasVersusLive)
+                {
+                    wasVersusLive = false;
                     BuildingObjects.ClearSceneCache();
                 }
                 return;
             }
+            if (wasVersusLive) wasVersusLive = false;
             if (!wasLive)
             {
                 wasLive = true;

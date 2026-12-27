@@ -81,9 +81,12 @@ namespace WTTG2MP.Game.Smoke
                     if (buy != null) buy.Invoke(null, null);
                 }
                 string lockError = null;
-                try { BuildingObjects.HostLockKeypad(); }
+                Core.Rules.RequestVerdict lockVerdict = Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Failed, "not run");
+                try { lockVerdict = BuildingObjects.HostLockKeypad(); }
                 catch (Exception e) { lockError = (e.InnerException ?? e).Message; }
-                report.Add("keypad_locked_on_host", lockError == null && BuildingObjects.KeypadOwned(), lockError ?? "code " + BuildingObjects.KeypadCode());
+                if (lockError == null && !lockVerdict.Accepted) lockError = lockVerdict.Reason + " " + lockVerdict.Detail;
+                report.Add("keypad_locked_on_host", lockError == null && BuildingObjects.KeypadOwned() && BuildingObjects.KeypadDoorLocked(),
+                    lockError ?? "locked=" + BuildingObjects.KeypadDoorLocked() + " code " + BuildingObjects.KeypadCode());
                 IEnumerator ks = Delay(1.5f);
                 while (ks.MoveNext()) yield return null;
                 s.SendChat("smoke:building:keypad:" + BuildingObjects.KeypadCode());

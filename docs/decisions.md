@@ -3174,9 +3174,10 @@ every console, the Assistant, the director's summary and the rival panel read). 
   a 1.17+ host, clicking a hallway call button (`CallToElevator.CallElevator`) or an interior floor button sends
   `RemoteAction.ElevatorCall` / `RemoteAction.ElevatorRide` to the host (`ElevatorCall` is refused with `Busy` while
   the hacker is inside the cabin). When the guard rides alone the host moves the cabin without pulling the hacker's
-  `roamController`; if both stand inside (requiring `roamController.Ins.Active` and `PlayerState != BUSY`), both ride
-  together, and the host re-asserts its movement lock while riding in case a deferred close-up exit tween calls
-  `SetMasterLock(false)`. On the guest, `GuestBuildingMirror` parents `roamController` to the cabin while it moves if
+  `roamController`; the initial rule that a guard-initiated ride moved both players together when both stood inside is
+  **superseded by R162** (guard rides now refuse whenever the hacker is inside; both still ride together when the hacker
+  initiates the ride), and the host re-asserts its movement lock while riding in case a deferred close-up exit tween
+  calls `SetMasterLock(false)`. On the guest, `GuestBuildingMirror` parents `roamController` to the cabin while it moves if
   the guard is inside, mirrors `ForceLock` on `myClose` while moving (exiting any open/entering close-up), keeps the
   cabin parent while moving even if guard control becomes blocked (unparenting only on stop, disconnect or elevator
   gone and deferring unlock via `pendingGuestUnlock`), skips applying stale targets while disconnected, and ticks
@@ -3223,8 +3224,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
   - **Reach.** `ElevatorCall`, `KeypadLock`, `RouterToggle`, `RouterRestart` and `VpnTake` need the guard's head
     within `RequestValidator.ButtonReach` (3.5 m) of the object. The host supplies the call button, keypad or router
     position (`RequestContext.TargetPos`, `BuildingObjects.HostTargetPos`); the VPN's synced position is used
-    directly. If the host cannot find the object, the check is skipped. `VpnPlace` checks `Location` like
-    `SensorPlace`.
+    directly. The initial rule that the check was skipped when the host could not find the object is **superseded by
+    R162** (it now fails closed as `UnknownTarget`). `VpnPlace` checks `Location` like `SensorPlace`.
   - **Live refusals.** `HostCallElevator` / `HostGuardRideElevator` return a refusal when the live elevator changed
     since the validator's snapshot (moving, already there, the hacker inside or busy in the cabin), and the guard is
     told. A busy hacker in the cabin is refused before departure, and the guest only dings when the cabin really
@@ -3255,6 +3256,9 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `BuildingObjects.HostTargetPos` resolves `CallToElevator` buttons via `Resources.FindObjectsOfTypeAll` filtered to
   loaded scene objects (cached per world) so inactive hallway roots do not hide them. `RequestValidator.Reach`,
   `SensorPlace`, `VpnPlace` and `ElevatorRide` reject non-finite guard head, target or distance values with `Failed`.
-- **Keypad grace window and code privacy.** The host reads `KeypadManager.Locked` (which includes the post-code-change
-  grace window, audited in `HookTargets`) rather than only `doorLocked`, and `HostBuildingSync` blanks `KeypadCode` to
-  `-1` for every non-Guard guest without changing the wire format.
+- **Keypad grace window and code privacy.** `BuildingState.KeypadLocked` mirrors the physical lock
+  (`KeypadManager.doorLocked`) so the guest keypad UI, guard typing, `KeypadLock` validation and `HackerFeed` unlock
+  cues stay live during WTTG2+'s 10 s post-code-change grace window, while `BuildingState.KeypadGrace` carries that
+  grace window separately (`KeypadManager.Locked && !doorLocked`, with `KeypadManager.Locked` audited in `HookTargets`
+  and `BuildingState.KeypadProtected` combining both). `HostBuildingSync` blanks `KeypadCode` to `-1` for every
+  non-Guard guest without changing the wire format.

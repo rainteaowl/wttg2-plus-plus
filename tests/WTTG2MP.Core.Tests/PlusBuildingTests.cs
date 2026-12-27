@@ -71,13 +71,21 @@ namespace WTTG2MP.Core.Tests
             Assert.Contains("keypad locked 42019", decoded.State.Summary());
             Assert.Contains("tarot 3 pulled", decoded.State.Summary());
 
-            // Tarot counts above 10 (up to MaxTarotCards) and MaxSulphur round-trip cleanly
+            // Tarot counts above 10 (up to MaxTarotCards), MaxSulphur, KeypadGrace and KeypadCode = -1 round-trip cleanly
             BuildingState thirty = SampleBuilding();
             thirty.TarotCardsPulled = 30;
             thirty.SulphurCount = (byte)BuildingState.MaxSulphur;
+            thirty.KeypadLocked = false;
+            thirty.KeypadGrace = true;
+            thirty.KeypadCode = -1;
             BuildingState thirtyDecoded = RoundTrip(new BuildingStateMsg { State = thirty }).State;
             Assert.Equal(30, thirtyDecoded.TarotCardsPulled);
             Assert.Equal(BuildingState.MaxSulphur, thirtyDecoded.SulphurCount);
+            Assert.False(thirtyDecoded.KeypadLocked);
+            Assert.True(thirtyDecoded.KeypadGrace);
+            Assert.True(thirtyDecoded.KeypadProtected);
+            Assert.Equal(-1, thirtyDecoded.KeypadCode);
+            Assert.Contains("keypad grace -----", thirtyDecoded.Summary());
         }
 
         [Fact]
@@ -105,6 +113,10 @@ namespace WTTG2MP.Core.Tests
             badCode.KeypadCode = 100000;
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badCode }), out t));
 
+            BuildingState badNegCode = SampleBuilding();
+            badNegCode.KeypadCode = -2;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badNegCode }), out t));
+
             BuildingState badSwitch = SampleBuilding();
             badSwitch.RouterSwitch = 5;
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badSwitch }), out t));
@@ -120,6 +132,22 @@ namespace WTTG2MP.Core.Tests
             BuildingState badY = SampleBuilding();
             badY.ElevatorY = float.NaN;
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = badY }), out t));
+
+            BuildingState highY = SampleBuilding();
+            highY.ElevatorY = 201f;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = highY }), out t));
+
+            BuildingState lowY = SampleBuilding();
+            lowY.ElevatorY = -201f;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = lowY }), out t));
+
+            BuildingState nanDoorAngle = SampleBuilding();
+            nanDoorAngle.ElevatorDoorAngle = float.NaN;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = nanDoorAngle }), out t));
+
+            BuildingState infDoorAngle = SampleBuilding();
+            infDoorAngle.ElevatorDoorAngle = float.PositiveInfinity;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = infDoorAngle }), out t));
 
             BuildingState badVpnWhere = SampleBuilding();
             badVpnWhere.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = (VpnWhere)5 };
@@ -187,6 +215,22 @@ namespace WTTG2MP.Core.Tests
 
             b = a.Clone();
             b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 40f, -2f), Rot = new Vec3(0f, 100f, 0f) };
+            Assert.False(a.DiscreteSameAs(b));
+
+            // Wrapped Euler angles (e.g. 359 deg vs 1 deg) count as the same rotation
+            Assert.True(BuildingState.NearVpnAngle(new Vec3(0f, 359f, 0f), new Vec3(0f, 1f, 0f)));
+            Assert.True(BuildingState.NearVpnAngle(new Vec3(0f, 1f, 0f), new Vec3(0f, 359f, 0f)));
+            Assert.True(BuildingState.NearVpnAngle(new Vec3(-179f, 0f, 360f), new Vec3(179f, 720f, 0f)));
+            Assert.False(BuildingState.NearVpnAngle(new Vec3(0f, 355f, 0f), new Vec3(0f, 2f, 0f)));
+            BuildingState wrapA = SampleBuilding();
+            wrapA.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 40f, -2f), Rot = new Vec3(0f, 359f, 0f) };
+            BuildingState wrapB = wrapA.Clone();
+            wrapB.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Placed, Pos = new Vec3(1f, 40f, -2f), Rot = new Vec3(0f, 1f, 0f) };
+            Assert.True(wrapA.DiscreteSameAs(wrapB));
+
+            // KeypadGrace change is detected as a discrete diff
+            b = a.Clone();
+            b.KeypadGrace = !a.KeypadGrace;
             Assert.False(a.DiscreteSameAs(b));
 
             // Non-placed VPN coordinate drift does not trigger a discrete diff
@@ -368,7 +412,10 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.Disabled, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorCall, Light = 1 }, obs, atHallway, 1, g, b).Reason);
             Assert.Equal(RequestReason.Disabled, v.Validate(new RequestMsg { Action = RemoteAction.ElevatorRide, Light = 1 }, obs, GuardCtx(cabin), 1, g, b).Reason);
 
-            // Keypad lock requires closed main door and matching code
+            // Keypad lock requires closed main door and matching code; allowed during post-code-change grace while physically unlocked
+            b.KeypadGrace = true;
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, atHallway, 1, g, b).Accepted);
+            b.KeypadGrace = false;
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, atHallway, 1, g, b).Accepted);
             Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 11111 }, obs, atHallway, 1, g, b).Reason);
             Assert.Equal(RequestReason.DoorOpen, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, ObsWithMainDoor(true), atHallway, 1, g, b).Reason);

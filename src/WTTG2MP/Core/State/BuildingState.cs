@@ -87,8 +87,14 @@ namespace WTTG2MP.Core.State
 
         // Keypad (MK-II Security Lock)
         public bool KeypadOwned;
+        /// <summary>Physical keypad lock (KeypadManager.doorLocked): controls the guest keypad UI, guard typing and KeypadLock validation.</summary>
         public bool KeypadLocked;
+        /// <summary>True during WTTG2+'s 10 s post-code-change grace window (KeypadManager.Locked is true while doorLocked is false).</summary>
+        public bool KeypadGrace;
         public int KeypadCode = -1;
+
+        /// <summary>Effective enemy protection (KeypadManager.Locked: physically locked or in its post-code-change grace window).</summary>
+        public bool KeypadProtected { get { return KeypadOwned && (KeypadLocked || KeypadGrace); } }
 
         // Apartment light switches killed by WTTG2+'s ElectricLightManager (bits 0..4 = lightSwitch01..05)
         public byte KilledLightsMask;
@@ -191,6 +197,7 @@ namespace WTTG2MP.Core.State
             ElevatorImpostorMask = 0x2F;
             KeypadOwned = false;
             KeypadLocked = false;
+            KeypadGrace = false;
             KeypadCode = -1;
             KilledLightsMask = 0;
             SulphurCount = 0;
@@ -224,6 +231,7 @@ namespace WTTG2MP.Core.State
             ElevatorImpostorMask = o.ElevatorImpostorMask;
             KeypadOwned = o.KeypadOwned;
             KeypadLocked = o.KeypadLocked;
+            KeypadGrace = o.KeypadGrace;
             KeypadCode = o.KeypadCode;
             KilledLightsMask = o.KilledLightsMask;
             SulphurCount = o.SulphurCount;
@@ -249,7 +257,23 @@ namespace WTTG2MP.Core.State
         }
 
         static bool Near(Vec3 a, Vec3 b) { return Vec3.Distance(a, b) < SamePlace; }
-        static bool NearVpnAngle(Vec3 a, Vec3 b) { return Vec3.Distance(a, b) < SameVpnAngle; }
+
+        static float DeltaAngle(float a, float b)
+        {
+            float d = (a - b) % 360f;
+            if (d > 180f) d -= 360f;
+            if (d < -180f) d += 360f;
+            return d;
+        }
+
+        /// <summary>Whether two Euler-angle triples (degrees) are within <see cref="SameVpnAngle"/> after wrapping each axis into [-180, 180].</summary>
+        public static bool NearVpnAngle(Vec3 a, Vec3 b)
+        {
+            float dx = DeltaAngle(a.X, b.X);
+            float dy = DeltaAngle(a.Y, b.Y);
+            float dz = DeltaAngle(a.Z, b.Z);
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz) < SameVpnAngle;
+        }
 
         /// <summary>Same discrete state (ignoring continuous elevator Y and door rotation).</summary>
         public bool DiscreteSameAs(BuildingState o)
@@ -258,7 +282,7 @@ namespace WTTG2MP.Core.State
             if (ElevatorPresent != o.ElevatorPresent || ElevatorInteractive != o.ElevatorInteractive || ElevatorFloor != o.ElevatorFloor || ElevatorTargetFloor != o.ElevatorTargetFloor
                 || ElevatorDoorActive != o.ElevatorDoorActive || ElevatorLightOn != o.ElevatorLightOn || ElevatorMoving != o.ElevatorMoving
                 || ElevatorRider != o.ElevatorRider || ElevatorImpostorMask != o.ElevatorImpostorMask
-                || KeypadOwned != o.KeypadOwned || KeypadLocked != o.KeypadLocked || KeypadCode != o.KeypadCode
+                || KeypadOwned != o.KeypadOwned || KeypadLocked != o.KeypadLocked || KeypadGrace != o.KeypadGrace || KeypadCode != o.KeypadCode
                 || KilledLightsMask != o.KilledLightsMask
                 || SulphurCount != o.SulphurCount
                 || RouterOwned != o.RouterOwned || RouterActive != o.RouterActive || RouterSwitch != o.RouterSwitch || RouterJammed != o.RouterJammed || RouterLocked != o.RouterLocked
@@ -299,6 +323,7 @@ namespace WTTG2MP.Core.State
             w.Write(ElevatorImpostorMask);
             w.Write(KeypadOwned);
             w.Write(KeypadLocked);
+            w.Write(KeypadGrace);
             w.Write(KeypadCode);
             w.Write(KilledLightsMask);
             w.Write(SulphurCount);
@@ -323,6 +348,7 @@ namespace WTTG2MP.Core.State
             }
         }
 
+        /// <summary>Reads a block written by <see cref="Write"/>; the format is append-only, so a newer format with the same prefix is accepted.</summary>
         public void Read(BinaryReader r)
         {
             byte ver = r.ReadByte();
@@ -351,6 +377,7 @@ namespace WTTG2MP.Core.State
             }
             KeypadOwned = r.ReadBoolean();
             KeypadLocked = r.ReadBoolean();
+            KeypadGrace = r.ReadBoolean();
             KeypadCode = r.ReadInt32();
             if (KeypadCode < -1 || KeypadCode > MaxKeypadCode) throw new IOException("bad keypad code " + KeypadCode);
             KilledLightsMask = (byte)(r.ReadByte() & KilledLightsAllMask);
@@ -404,7 +431,7 @@ namespace WTTG2MP.Core.State
                   .Append(" (y=").Append(ElevatorY.ToString("0.0", CultureInfo.InvariantCulture)).Append(')');
             else sb.Append("no elevator");
             sb.Append(", keypad ");
-            if (KeypadOwned) sb.Append(KeypadLocked ? "locked" : "unlocked").Append(" ").Append(KeypadCode >= 0 ? KeypadCode.ToString("D5", CultureInfo.InvariantCulture) : "-----");
+            if (KeypadOwned) sb.Append(KeypadLocked ? "locked" : KeypadGrace ? "grace" : "unlocked").Append(" ").Append(KeypadCode >= 0 ? KeypadCode.ToString("D5", CultureInfo.InvariantCulture) : "-----");
             else sb.Append("none");
             if (KilledLightsMask != 0) sb.Append(", killed lights 0x").Append(KilledLightsMask.ToString("x"));
             if (SulphurCount > 0) sb.Append(", sulphur ").Append(SulphurCount);

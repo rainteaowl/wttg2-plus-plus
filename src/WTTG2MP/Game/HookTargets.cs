@@ -278,6 +278,7 @@ namespace WTTG2MP.Game
                 l.Add(PlusMethod("CamHookBehaviour", "InstallCamera", "WTTG2+ P1: hallway camera install"));
                 l.Add(PlusField("DelfalcoBehaviour", "Ins", "WTTG2+ P1: hallway camera install waits for Delfalco"));
                 l.Add(PlusField("AppCreator", "SecCamsIconObject", "WTTG2+ P1: hallway camera install waits for the PC icon"));
+                l.Add(PlusField("AppCreator", "RouterDocIcon", "WTTG2+ P1: router placement waits for the PC icon"));
                 l.Add(Property(typeof(FlashLightBehaviour), "getFlashlight", "WTTG2+ P1: strong flashlight upgrade"));
                 l.Add(CheckedEnum(typeof(HARDWARE_PRODUCTS), "STRONG_FLASHLIGHT", Mirror.BuildingObjects.StrongFlashlightProduct, "WTTG2+ P1: strong flashlight product id"));
 

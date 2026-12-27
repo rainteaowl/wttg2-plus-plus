@@ -408,7 +408,7 @@ namespace WTTG2MP.Game.Modes.Guard
                     Refuse(BuildingObjects.HostGuardRideElevator(r.Light));
                     break;
                 case RemoteAction.KeypadLock:
-                    BuildingObjects.HostLockKeypad();
+                    Refuse(BuildingObjects.HostLockKeypad());
                     toasts.ShowCue((Plugin.Instance.Session.PeerName ?? "The guard") + " locked the keypad");
                     break;
                 case RemoteAction.RouterToggle:
@@ -424,7 +424,7 @@ namespace WTTG2MP.Game.Modes.Guard
                 case RemoteAction.VpnPlace:
                     if (guardVpn == null || BuildingObjects.VpnSlotOf(guardVpn) != r.Light)
                         throw new InvalidOperationException("guard does not carry remote VPN " + r.Light);
-                    BuildingObjects.HostPlaceVpn(guardVpn, r.Pos, r.Rot);
+                    Refuse(BuildingObjects.HostPlaceVpn(guardVpn, r.Pos, r.Rot));
                     guardVpn = null;
                     break;
                 case RemoteAction.VpnReturn:
