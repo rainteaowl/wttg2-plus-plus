@@ -92,6 +92,7 @@ namespace WTTG2MP.Core.Session
             Transport.Close();
             State = HostState.Stopped;
             GuestReady = false;
+            GuestProtoMinor = 0;
             Info("host stopped: " + reason);
         }
 
@@ -194,6 +195,7 @@ namespace WTTG2MP.Core.Session
             {
                 slot.Clear();
                 State = HostState.Listening;
+                GuestProtoMinor = 0;
                 Info("resume window expired; guest slot freed");
                 if (GuestLeft != null) GuestLeft("did not reconnect within " + slot.Window + " s");
             }
@@ -341,6 +343,7 @@ namespace WTTG2MP.Core.Session
                     slot.Clear();
                     State = HostState.Listening;
                     GuestReady = false;
+                    GuestProtoMinor = 0;
                     Transport.Disconnect(conn, "guest left");
                     Info("guest left: " + reason);
                     if (GuestLeft != null) GuestLeft(reason);

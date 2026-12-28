@@ -53,6 +53,7 @@ namespace WTTG2MP.Core.State
         public const byte FormatVersion = 1;
         public const int MaxVpns = 8;
         public const int MaxKeypadCode = 99999;
+        /// <summary>Wire upper bound for sulphur boxes (WTTG2+ caps purchases at 6 and renders up to 5 boxes; 32 leaves headroom).</summary>
         public const int MaxSulphur = 32;
         public const int MaxTarotCards = 64;
         public const float MaxCoord = 100000f;
@@ -366,14 +367,14 @@ namespace WTTG2MP.Core.State
             if (rider > (byte)ElevatorRider.Both) throw new IOException("bad elevator rider " + rider);
             ElevatorRider = (ElevatorRider)rider;
             ElevatorImpostorMask = (byte)(r.ReadByte() & ImpostorDoorsAllMask);
+            if (!Finite(ElevatorY)) throw new IOException("bad elevator Y " + ElevatorY);
+            if (!Finite(ElevatorDoorAngle)) throw new IOException("bad elevator door angle");
             if (ElevatorPresent)
             {
                 if (!IsElevatorFloor(ElevatorFloor)) throw new IOException("bad elevator floor " + ElevatorFloor);
                 if (!IsElevatorFloor(ElevatorTargetFloor)) throw new IOException("bad elevator target floor " + ElevatorTargetFloor);
-                if (float.IsNaN(ElevatorY) || float.IsInfinity(ElevatorY) || Math.Abs(ElevatorY) > 200f)
+                if (Math.Abs(ElevatorY) > 200f)
                     throw new IOException("bad elevator Y " + ElevatorY);
-                if (float.IsNaN(ElevatorDoorAngle) || float.IsInfinity(ElevatorDoorAngle))
-                    throw new IOException("bad elevator door angle");
             }
             KeypadOwned = r.ReadBoolean();
             KeypadLocked = r.ReadBoolean();
@@ -431,7 +432,7 @@ namespace WTTG2MP.Core.State
                   .Append(" (y=").Append(ElevatorY.ToString("0.0", CultureInfo.InvariantCulture)).Append(')');
             else sb.Append("no elevator");
             sb.Append(", keypad ");
-            if (KeypadOwned) sb.Append(KeypadLocked ? "locked" : KeypadGrace ? "grace" : "unlocked").Append(" ").Append(KeypadCode >= 0 ? KeypadCode.ToString("D5", CultureInfo.InvariantCulture) : "-----");
+            if (KeypadOwned) sb.Append(KeypadLocked ? "locked" : KeypadGrace ? "grace" : "unlocked").Append(KeypadCode >= 0 ? " (code set)" : " (hidden)");
             else sb.Append("none");
             if (KilledLightsMask != 0) sb.Append(", killed lights 0x").Append(KilledLightsMask.ToString("x"));
             if (SulphurCount > 0) sb.Append(", sulphur ").Append(SulphurCount);

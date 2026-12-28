@@ -154,6 +154,8 @@ namespace WTTG2MP.Core.Rules
             cooldowns[RemoteAction.BreakerOff] = 60.0;
             cooldowns[RemoteAction.BreakerOn] = 5.0;
             cooldowns[RemoteAction.FakeKnock] = 20.0;
+            cooldowns[RemoteAction.RouterToggle] = 0.5;
+            cooldowns[RemoteAction.RouterRestart] = 0.5;
         }
 
         public double CooldownOf(RemoteAction a)
@@ -232,12 +234,13 @@ namespace WTTG2MP.Core.Rules
         /// <summary>
         /// The operator's actions (mode E) or the guard's (mode A, <paramref name="guard"/> = the host's guard world,
         /// <paramref name="building"/> = WTTG2+'s building state when running WTTG2+). The guard stands in the world,
-        /// so the guard's actions have no cooldowns: the game's own busy states decide.
+        /// so most guard actions have no cooldowns (the game's own busy states decide), except WTTG2+ router clicks which
+        /// have a short cooldown because toggling has no in-game lock-out.
         /// </summary>
         public RequestVerdict Validate(RequestMsg r, MirrorObservation world, RequestContext ctx, double now, GuardWorldState guard, BuildingState building)
         {
             if (r == null || !Known(r.Action)) return RequestVerdict.No(RequestReason.UnknownAction, null);
-            if (ctx.GuardMode) return ValidateGuard(r, world, ctx, guard, building);
+            if (ctx.GuardMode) return ValidateGuard(r, world, ctx, now, guard, building);
             if (IsGuardAction(r.Action)) return RequestVerdict.No(RequestReason.NotGuard, null);
             if (!ctx.OperatorMode) return RequestVerdict.No(RequestReason.NotOperator, null);
             if (!ctx.RemoteActionsEnabled) return RequestVerdict.No(RequestReason.Disabled, null);
@@ -292,12 +295,17 @@ namespace WTTG2MP.Core.Rules
             return RequestVerdict.No(RequestReason.UnknownAction, null);
         }
 
-        RequestVerdict ValidateGuard(RequestMsg r, MirrorObservation world, RequestContext ctx, GuardWorldState guard, BuildingState building)
+        RequestVerdict ValidateGuard(RequestMsg r, MirrorObservation world, RequestContext ctx, double now, GuardWorldState guard, BuildingState building)
         {
             if (!GuardMay(r.Action)) return RequestVerdict.No(RequestReason.UnknownAction, "the guard has no " + r.Action);
             if (!ctx.Live || world == null || guard == null) return RequestVerdict.No(RequestReason.NotLive, null);
             WorldState w = world.Actual;
             if (w.EnemyState == ThreatBoard.EnemyLocked) return RequestVerdict.No(RequestReason.GameLocked, null);
+            if (r.Action == RemoteAction.RouterToggle || r.Action == RemoteAction.RouterRestart)
+            {
+                double left = CooldownLeft(r.Action, now);
+                if (left > 0) return RequestVerdict.No(RequestReason.Cooldown, left.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            }
             switch (r.Action)
             {
                 case RemoteAction.ToggleLight:
@@ -427,7 +435,6 @@ namespace WTTG2MP.Core.Rules
                     if (v.Where != VpnWhere.Guard || building.GuardVpnSlot() != r.Light) return RequestVerdict.No(RequestReason.Taken, "you do not carry it");
                     if (r.Action == RemoteAction.VpnReturn) return RequestVerdict.Ok();
                     if (!Sane(r.Pos) || !Sane(r.Rot)) return RequestVerdict.No(RequestReason.Failed, "not a valid spot");
-                    if (r.Location >= ctx.LocationCount) return RequestVerdict.No(RequestReason.UnknownTarget, "location " + r.Location);
                     return Reach(ctx, r.Pos, SensorReach);
                 }
             }

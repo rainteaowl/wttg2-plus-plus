@@ -68,7 +68,8 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(VpnWhere.Guard, decoded.State.Vpns[2].Where);
             Assert.Equal(3, decoded.State.TarotCardsPulled);
             Assert.Contains("elevator F8->F1", decoded.State.Summary());
-            Assert.Contains("keypad locked 42019", decoded.State.Summary());
+            Assert.Contains("keypad locked (code set)", decoded.State.Summary());
+            Assert.DoesNotContain("42019", decoded.State.Summary());
             Assert.Contains("tarot 3 pulled", decoded.State.Summary());
 
             // Tarot counts above 10 (up to MaxTarotCards), MaxSulphur, KeypadGrace and KeypadCode = -1 round-trip cleanly
@@ -85,7 +86,7 @@ namespace WTTG2MP.Core.Tests
             Assert.True(thirtyDecoded.KeypadGrace);
             Assert.True(thirtyDecoded.KeypadProtected);
             Assert.Equal(-1, thirtyDecoded.KeypadCode);
-            Assert.Contains("keypad grace -----", thirtyDecoded.Summary());
+            Assert.Contains("keypad grace (hidden)", thirtyDecoded.Summary());
         }
 
         [Fact]
@@ -148,6 +149,27 @@ namespace WTTG2MP.Core.Tests
             BuildingState infDoorAngle = SampleBuilding();
             infDoorAngle.ElevatorDoorAngle = float.PositiveInfinity;
             Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = infDoorAngle }), out t));
+
+            // Non-finite ElevatorY / ElevatorDoorAngle are rejected even when ElevatorPresent is false
+            BuildingState noElevNanY = SampleBuilding();
+            noElevNanY.ElevatorPresent = false;
+            noElevNanY.ElevatorY = float.NaN;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = noElevNanY }), out t));
+
+            BuildingState noElevInfY = SampleBuilding();
+            noElevInfY.ElevatorPresent = false;
+            noElevInfY.ElevatorY = float.PositiveInfinity;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = noElevInfY }), out t));
+
+            BuildingState noElevNanAngle = SampleBuilding();
+            noElevNanAngle.ElevatorPresent = false;
+            noElevNanAngle.ElevatorDoorAngle = float.NaN;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = noElevNanAngle }), out t));
+
+            BuildingState noElevInfAngle = SampleBuilding();
+            noElevInfAngle.ElevatorPresent = false;
+            noElevInfAngle.ElevatorDoorAngle = float.NegativeInfinity;
+            Assert.Throws<ProtocolException>(() => Codec.Decode(Codec.Encode(new BuildingStateMsg { State = noElevInfAngle }), out t));
 
             BuildingState badVpnWhere = SampleBuilding();
             badVpnWhere.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = (VpnWhere)5 };
@@ -462,7 +484,40 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 2, Pos = new Vec3(1f, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnReturn, Light = 2 }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnReturn, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Accepted);
-            Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(1f, 40f, 0f), Location = 16 }, obs, GuardCtx(pos), 1, g, b).Reason);
+            // VpnPlace does not use PLAYER_LOCATION (placement is validated against VPNVolume bounds on the host)
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(1f, 40f, 0f), Location = 16 }, obs, GuardCtx(pos), 1, g, b).Accepted);
+        }
+
+        [Fact]
+        public void Guard_router_requests_have_short_cooldown_without_affecting_other_guard_actions()
+        {
+            var v = new RequestValidator();
+            var g = new GuardWorldState();
+            var b = new BuildingState { RouterOwned = true, RouterActive = true };
+            MirrorObservation obs = ObsWithMainDoor(false);
+            obs.Actual.PowerOn = true;
+            obs.Actual.Lights[0] = true;
+            Vec3 pos = new Vec3(0f, 40f, 0f);
+            RequestContext atPos = GuardCtxAt(pos, pos);
+
+            Assert.Equal(0.5, v.CooldownOf(RemoteAction.RouterToggle));
+            Assert.Equal(0.5, v.CooldownOf(RemoteAction.RouterRestart));
+
+            // RouterToggle cooldown (0.5 s) blocks rapid repeats without blocking RouterRestart
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.0, g, b).Accepted);
+            v.Commit(RemoteAction.RouterToggle, 10.0);
+            Assert.Equal(RequestReason.Cooldown, v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.2, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 10.2, g, b).Accepted);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.5, g, b).Accepted);
+
+            // RouterRestart cooldown (0.5 s) blocks rapid repeats
+            v.Commit(RemoteAction.RouterRestart, 10.2);
+            Assert.Equal(RequestReason.Cooldown, v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 10.4, g, b).Reason);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 10.7, g, b).Accepted);
+
+            // Other guard actions (like ToggleLight) remain cooldown-free in guard mode even if committed
+            v.Commit(RemoteAction.ToggleLight, 10.0);
+            Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.ToggleLight, Light = 0 }, obs, atPos, 10.1, g, b).Accepted);
         }
 
         [Fact]
@@ -855,6 +910,92 @@ namespace WTTG2MP.Core.Tests
             MsgType t;
             var from16 = (WelcomeMsg)Codec.Decode(v16, out t);
             Assert.Equal(0, from16.HostProtoMinor);
+        }
+
+        [Fact]
+        public void HostSession_tracks_guest_proto_minor_and_resets_when_guest_leaves()
+        {
+            var net = new MemoryNetwork();
+            var clock = new ManualClock { Now = 100 };
+            var cfg = new SessionConfig
+            {
+                PlayerName = "Host",
+                ModVersion = "0.15.2",
+                GameBuildId = "b1",
+                Mode = ModeId.Operator,
+                Game = new GameCapabilities { Plus = true },
+            };
+            var host = new HostSession(new MemoryTransport(net), cfg, clock.Get);
+            host.Start(26950);
+            Assert.Equal(0, host.GuestProtoMinor);
+
+            // 1.16 guest joins -> GuestProtoMinor == 16, then leaves with Bye -> resets to 0
+            var c16 = new MemoryTransport(net);
+            int conn16 = c16.Connect("127.0.0.1", 26950);
+            c16.Poll(16);
+            host.Tick();
+            c16.Send(conn16, Codec.Encode(new HelloMsg
+            {
+                ProtoMajor = ProtocolInfo.ProtoMajor,
+                ProtoMinor = 16,
+                ModVersion = "0.15.1",
+                GameBuildId = "b1",
+                PlayerName = "OldGuest",
+                Mode = ModeId.Operator,
+            }));
+            host.Tick();
+            Assert.Equal(HostState.GuestConnected, host.State);
+            Assert.Equal(16, host.GuestProtoMinor);
+
+            c16.Send(conn16, Codec.Encode(new ByeMsg { Reason = "done" }));
+            host.Tick();
+            Assert.Equal(HostState.Listening, host.State);
+            Assert.Equal(0, host.GuestProtoMinor);
+
+            // 1.17 guest joins -> GuestProtoMinor == 17, then disconnects and resume window expires -> resets to 0
+            var c17 = new MemoryTransport(net);
+            int conn17 = c17.Connect("127.0.0.1", 26950);
+            c17.Poll(16);
+            host.Tick();
+            c17.Send(conn17, Codec.Encode(new HelloMsg
+            {
+                ProtoMajor = ProtocolInfo.ProtoMajor,
+                ProtoMinor = 17,
+                ModVersion = "0.15.2",
+                GameBuildId = "b1",
+                PlayerName = "NewGuest",
+                Mode = ModeId.Operator,
+            }));
+            host.Tick();
+            Assert.Equal(HostState.GuestConnected, host.State);
+            Assert.Equal(17, host.GuestProtoMinor);
+
+            c17.Disconnect(conn17, "dropped");
+            host.Tick();
+            Assert.Equal(HostState.GuestLost, host.State);
+            clock.Now += host.Slot.Window + 1;
+            host.Tick();
+            Assert.Equal(HostState.Listening, host.State);
+            Assert.Equal(0, host.GuestProtoMinor);
+
+            // Host Stop also resets GuestProtoMinor
+            var c17b = new MemoryTransport(net);
+            int conn17b = c17b.Connect("127.0.0.1", 26950);
+            c17b.Poll(16);
+            host.Tick();
+            c17b.Send(conn17b, Codec.Encode(new HelloMsg
+            {
+                ProtoMajor = ProtocolInfo.ProtoMajor,
+                ProtoMinor = 17,
+                ModVersion = "0.15.2",
+                GameBuildId = "b1",
+                PlayerName = "NewGuest2",
+                Mode = ModeId.Operator,
+            }));
+            host.Tick();
+            Assert.Equal(17, host.GuestProtoMinor);
+            host.Stop("closing");
+            Assert.Equal(0, host.GuestProtoMinor);
         }
     }
 }
