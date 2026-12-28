@@ -3225,7 +3225,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
     within `RequestValidator.ButtonReach` (3.5 m) of the object. The host supplies the call button, keypad or router
     position (`RequestContext.TargetPos`, `BuildingObjects.HostTargetPos`); the VPN's synced position is used
     directly. The initial rule that the check was skipped when the host could not find the object is **superseded by
-    R162** (it now fails closed as `UnknownTarget`). `VpnPlace` checks `Location` like `SensorPlace`.
+    R162** (it now fails closed as `UnknownTarget`). The initial rule that `VpnPlace` checked `Location` like
+    `SensorPlace` is **superseded by R164** (host placement validates against `VPNVolume` bounds instead).
   - **Live refusals.** `HostCallElevator` / `HostGuardRideElevator` return a refusal when the live elevator changed
     since the validator's snapshot (moving, already there, the hacker inside or busy in the cabin), and the guard is
     told. A busy hacker in the cabin is refused before departure, and the guest only dings when the cabin really
@@ -3287,26 +3288,34 @@ every console, the Assistant, the director's summary and the rival panel read). 
   skip the rest of `Plugin.Update`. `HostTargetPos` returns at once for a floor that is not an elevator floor and
   rescans the call buttons at most once a second, so bad `ElevatorCall` floors cannot force a scene scan per request.
 
-### R164. WTTG2+ P1 review decisions: ride latching, VPN volumes, router cooldown, log redaction (29 Dec 2026)
+### R164. WTTG2+ P1 review decisions: ride start, VPN volumes, router cooldown, log redaction (29 Dec 2026)
 - **Guard elevator ride start & unlock gating.** `BuildingObjects.ApplyElevator` no longer gates starting a guest ride
   on `!GuardControlBlocked()` (so `PLAYER_STATE.BUSY` in the panel close-up or a pause never leaves the guard behind as
-  the cabin departs) and latches whether the guard was inside against the cabin's departure Y when `ElevatorMoving`
-  first becomes true. `GuardControlBlocked()` still gates unlocking in `EndGuestRide` / `TickPendingGuestUnlock` and
-  now also treats `CoopGuest.Life.Status != GuardStatus.Alive` as blocked so a dying, downed or respawning guard is
-  never unlocked; a non-in-world (`Down`/`Respawning`) guard does not start riding either.
-- **Pre-1.17 fallback ride movement lock.** `BuildingObjects.AssertLocalRideLock` factors the per-frame `lockControl`
+  the cabin departs). When the cabin will snap (`full`, `!ElevatorMoving`, or a jump > 2.5 m), `elev.transform` moves to
+  `t.ElevatorY` before the inside check and `SetParent`, so both use the same cabin position and a snap never throws a
+  newly parented guard out of the cabin; on the normal smooth path, the guard is checked and parented at the current Y
+  before stepping the cabin. Only a guard with `CoopGuest.Life.Status == GuardStatus.Alive` starts a ride (a `Dying`,
+  `Down` or `Respawning` guard is never parented to the cabin), and `GuardControlBlocked()` continues to gate unlocking
+  in `EndGuestRide` / `TickPendingGuestUnlock` whenever `Life.Status != GuardStatus.Alive`.
+- **Local fallback ride movement lock.** `BuildingObjects.AssertLocalRideLock` factors the per-frame `lockControl`
   re-assertion for `HostStartSafeLocalRide` and runs in host `Read`, Versus `TickLocalRide`, and guest
-  `TickGuestPending` when the host is below `ProtocolInfo.BuildingMinor` (1.17).
+  `TickGuestPending` whenever the host is not known to be `ProtocolInfo.BuildingMinor` (1.17)+ (including pre-1.17
+  hosts, before `Welcome`, or while disconnected).
 - **Host VPN volume validation & unused Location check.** `BuildingObjects.HostPlaceVpn` validates target coordinates
-  against `WorldManager.GetVPNValues` (temporarily positioning the hidden unplaced VPN transform and restoring it in
-  `finally`) and refuses (`UnknownTarget`) when `GetVPNValues` returns the `2500` sentinel (outside every `VPNVolume`
-  or inside an occupied one). `RequestValidator` drops the unused `r.Location` check on `VpnPlace`.
+  against `WorldManager.GetVPNValues` using a cached plugin-owned hidden probe `Transform` (`HideFlags.HideAndDontSave`,
+  recreated if destroyed, no colliders — leaving the game's `RemoteVPNObject` transform untouched) and refuses
+  (`UnknownTarget`) when `GetVPNValues` returns the `2500` sentinel (outside every `VPNVolume` or inside an occupied
+  one). `RequestValidator` drops the unused `r.Location` check on `VpnPlace`.
 - **Router cooldown, periodic reconciliation & call tracking.** `RequestValidator` enforces a 0.5 s per-action cooldown
-  on `RouterToggle` and `RouterRestart` (committed in `GuardHost.Answer`) while keeping other guard actions
-  cooldown-free. `BuildingObjects.Apply` runs a 1 s periodic reconciliation for keypad lock/code, sulphur count and
-  router fields. `HostIsElevatorMoving` clears a dead `HostCallTarget` after a 1 s startup grace once the cabin is no
-  longer tweening, and caps the post-arrival door wait at 3 s instead of 40 s. `HostTargetPos` retains all call buttons
-  per floor and picks the nearest to the guard's head.
+  on `RouterToggle` and `RouterRestart` (committed in `GuardHost.Answer`, rounding the displayed remainder up to tenths
+  with a 0.1 s minimum) while keeping other guard actions cooldown-free; `PlusBuildingPatches` quietly drops a repeat of
+  the same router click within 0.5 s on the guest so double-clicks do not surface a cooldown refusal.
+  `BuildingObjects.Apply` runs a 1 s periodic reconciliation for keypad lock/code, sulphur count and router fields
+  (skipping the keypad lock path during periodic reconcile while the main door is open locally, and tracking whether
+  `SulphurPackageObject` visuals were applied for the current count so they refresh once the singleton exists).
+  `HostIsElevatorMoving` clears a dead `HostCallTarget` after a 1 s startup grace once the cabin is no longer tweening,
+  and caps the post-arrival door wait at 3 s instead of 40 s. `HostTargetPos` retains all call buttons per floor and
+  picks the nearest to the guard's head.
 - **Protocol, logging & LOD cache.** `HostSession.GuestProtoMinor` resets to `0` on `Bye`, resume-window expiry and
   `Stop`. `BuildingState.Read` enforces finiteness on `ElevatorY` and `ElevatorDoorAngle` even when `ElevatorPresent`
   is false. `BuildingState.Summary()` and `GuardGuest.Send` redact the 5-digit keypad code from logs. `ViewLods`
