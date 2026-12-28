@@ -21,7 +21,11 @@ namespace WTTG2MP.Game.Avatar
         /// <summary>Hides the name tag (on security camera pictures a CCTV picture has no name tags; decisions R86).</summary>
         void SetLabelHidden(bool hidden);
 
-        /// <summary>WTTG2+ P1: upgrades the peer's flashlight beam when the hacker owns the Strong Flashlight.</summary>
+        /// <summary>
+        /// WTTG2+ P1 (R161): switches this avatar's flashlight beam between standard and Strong Flashlight output.
+        /// When the hacker buys the Strong Flashlight, the guard's avatar on the host (and the hacker's avatar on the
+        /// guest) gets the strong beam.
+        /// </summary>
         void SetStrongTorch(bool strong);
 
         /// <summary>
@@ -29,5 +33,15 @@ namespace WTTG2MP.Game.Avatar
         /// nothing is shown.
         /// </summary>
         bool FaceBox(out Vector3 center, out Quaternion rotation, out Vector3 half);
+    }
+
+    /// <summary>Shared spotlight parameters for an avatar's flashlight (<see cref="GhostAvatar"/> and <see cref="PlayerModel"/>).</summary>
+    internal static class AvatarTorch
+    {
+        public const float SpotAngle = 55f;
+        public const float NormalRange = 12f;
+        public const float NormalIntensity = 1.2f;
+        public const float StrongRange = 30f;
+        public const float StrongIntensity = 1.8f;
     }
 }

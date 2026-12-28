@@ -1182,11 +1182,16 @@ namespace WTTG2MP.Game.Mirror
             // Also validate against VPNVolume bounds and occupancy (the game refuses placement when GetVPNValues returns 2500).
             if (GameManager.WorldManager == null)
                 return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Failed, "no VPN zones");
+            // Round-trip through vpn's parent so the checked key matches vpn.transform.position.GetHashCode() after SetPlaceMe
+            // (which the game also uses when saving and removing CurrentlyPlacedRemoteVPNs entries).
+            Vector3 placedPos = vpn.transform.parent != null
+                ? vpn.transform.parent.TransformPoint(vpn.transform.parent.InverseTransformPoint(targetPos))
+                : targetPos;
             Transform probe = VpnProbe();
-            probe.position = targetPos;
+            probe.position = placedPos;
             if (GameManager.WorldManager.GetVPNValues(probe).Equals(2500f))
                 return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.UnknownTarget, "not in a free VPN zone");
-            int key = targetPos.GetHashCode();
+            int key = placedPos.GetHashCode();
             RemoteVPNManager m = VpnManager;
             RemoteVPNManagerData d = m != null && vpnDataRef != null ? vpnDataRef(m) : null;
             if (d != null && d.CurrentlyPlacedRemoteVPNs != null && d.CurrentlyPlacedRemoteVPNs.ContainsKey(key))
@@ -1265,8 +1270,9 @@ namespace WTTG2MP.Game.Mirror
         }
 
         /// <summary>
-        /// Versus (each player owns an independent world and skips <see cref="Read"/>): keeps the two elevator-ride helpers
-        /// needed by <see cref="HostStartSafeLocalRide"/> (R161) alive without scanning or mirroring building state.
+        /// Versus (each player owns an independent world and skips <see cref="Read"/>): keeps the elevator-ride helpers
+        /// needed by <see cref="HostStartSafeLocalRide"/> and <see cref="NotifyHostCall"/> (R161) alive without scanning
+        /// or mirroring building state.
         /// </summary>
         public static void TickLocalRide()
         {
@@ -1276,6 +1282,7 @@ namespace WTTG2MP.Game.Mirror
             try
             {
                 TickPendingLeaveCloseUp();
+                HostIsElevatorMoving();
                 AssertLocalRideLock(ElevatorIns());
             }
             catch (Exception e) { LogApplyError("local ride tick", e, ref tickErrors); }
@@ -1836,7 +1843,7 @@ namespace WTTG2MP.Game.Mirror
             if (!owned && ins != null && tarotMoveMe != null)
                 tarotMoveMe.Invoke(ins, new object[] { TarotPos, TarotRot, TarotScale });
             bool onTable = tarotOnTableRef != null && tarotOnTableRef();
-            if (owned && t.TarotOnTable && !onTable && tarotRefill != null)
+            if (owned && t.TarotOnTable && !onTable && ins != null && tarotRefill != null)
                 tarotRefill.Invoke(null, null);
             object anim = TarotAnimIns();
             var cards = anim != null && tarotCards != null ? tarotCards.GetValue(anim) as GameObject[] : null;

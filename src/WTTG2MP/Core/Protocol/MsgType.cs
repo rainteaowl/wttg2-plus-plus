@@ -175,8 +175,8 @@ namespace WTTG2MP.Core.Protocol
         /// 17 = WTTG2+ building sync (P1): BuildingState (0x2C) carries the elevator, keypad (physical lock, grace window and
         /// code), killed lights, WTTG2+ items (including tarot cards pulled) and remote VPNs; HostProtoMinor appended at the end
         /// of Welcome so a 1.17 guard can gate the new requests on a 1.17+ host; new guard requests (ElevatorCall/Ride,
-        /// KeypadLock, RouterToggle/Restart, VpnTake/Place/Return). Only Guard mode on WTTG2+ requires 1.17 (older
-        /// Operator/Director guests skip unknown message 0x2C).
+        /// KeypadLock, RouterToggle/Restart, VpnTake/Place/Return). Only Guard mode on WTTG2+ requires 1.17; HostBuildingSync
+        /// only sends BuildingState (0x2C) to guests with GuestProtoMinor >= BuildingMinor (1.17+, R163).
         /// </summary>
         public const ushort ProtoMinor = 17;
         /// <summary>First protocol minor with WTTG2+ building sync (BuildingState, the guard's building requests).</summary>

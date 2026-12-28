@@ -61,9 +61,9 @@ namespace WTTG2MP.Game.Avatar
             torchGo.transform.SetParent(head, false);
             torch = torchGo.AddComponent<Light>();
             torch.type = LightType.Spot;
-            torch.range = 12f;
-            torch.spotAngle = 55f;
-            torch.intensity = 1.2f;
+            torch.range = AvatarTorch.NormalRange;
+            torch.spotAngle = AvatarTorch.SpotAngle;
+            torch.intensity = AvatarTorch.NormalIntensity;
             torch.shadows = LightShadows.None;
             torch.enabled = false;
 
@@ -163,8 +163,8 @@ namespace WTTG2MP.Game.Avatar
         public void SetStrongTorch(bool strong)
         {
             if (torch == null) return;
-            torch.range = strong ? 30f : 12f;
-            torch.intensity = strong ? 1.8f : 1.2f;
+            torch.range = strong ? AvatarTorch.StrongRange : AvatarTorch.NormalRange;
+            torch.intensity = strong ? AvatarTorch.StrongIntensity : AvatarTorch.NormalIntensity;
         }
 
         public bool FaceBox(out Vector3 center, out Quaternion rotation, out Vector3 half)

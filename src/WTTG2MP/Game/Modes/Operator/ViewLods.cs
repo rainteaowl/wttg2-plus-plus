@@ -91,24 +91,36 @@ namespace WTTG2MP.Game.Modes.Operator
         /// <summary>The big view stands at <paramref name="p"/>: the groups of that spot on, the others back to the game.</summary>
         public void StandAt(Vector3 p)
         {
-            EnsureSceneHook();
-            if (cached != null && cachedGen != sceneGen)
+            if (GameCompat.Plus)
             {
-                cached = null;
-                standing = false;
+                EnsureSceneHook();
+                if (cached != null && cachedGen != sceneGen)
+                {
+                    cached = null;
+                    standing = false;
+                }
             }
             if (standing && p == at) return;
             Release();
             standing = true;
             at = p;
-            if (cached == null)
+            DistanceLOD[] lods;
+            if (GameCompat.Plus)
             {
-                cached = Object.FindObjectsOfType<DistanceLOD>();
-                cachedGen = sceneGen;
+                if (cached == null)
+                {
+                    cached = Object.FindObjectsOfType<DistanceLOD>();
+                    cachedGen = sceneGen;
+                }
+                lods = cached;
             }
-            for (int i = 0; i < cached.Length; i++)
+            else
             {
-                DistanceLOD lod = cached[i];
+                lods = Object.FindObjectsOfType<DistanceLOD>();
+            }
+            for (int i = 0; i < lods.Length; i++)
+            {
+                DistanceLOD lod = lods[i];
                 if (lod != null && !lod.OverwriteCulling && Shows(lod, p))
                 {
                     lod.OverwriteCulling = true;
