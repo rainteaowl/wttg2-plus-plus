@@ -89,7 +89,7 @@ namespace WTTG2MP.Game.Mirror
                 {
                     Reset();
                     wasLive = false;
-                    BuildingObjects.ClearSceneCache();
+                    BuildingObjects.ClearSceneCache(true);
                 }
                 return;
             }
@@ -97,7 +97,7 @@ namespace WTTG2MP.Game.Mirror
             {
                 wasLive = true;
                 errors = 0;
-                BuildingObjects.ClearSceneCache();
+                BuildingObjects.ClearSceneCache(true);
                 BuildingObjects.ScanScene();
             }
             if (!s.IsGuestActive || s.Guest == null || !s.Guest.IsConnected)
@@ -147,7 +147,8 @@ namespace WTTG2MP.Game.Mirror
                     if (localCarried != hostGuardVpn && MpSession.Now - lastOrphanVpnReturnAt >= OrphanVpnReturnInterval)
                     {
                         Modes.Guard.GuardGuest guard = Plugin.Instance != null ? Plugin.Instance.GuardGuest : null;
-                        if (guard != null && !guard.Tracker.IsOpen(RemoteAction.VpnTake) && !guard.Tracker.IsOpen(RemoteAction.VpnReturn))
+                        if (guard != null && !guard.Tracker.IsOpen(RemoteAction.VpnTake) && !guard.Tracker.IsOpen(RemoteAction.VpnPlace)
+                    && !guard.Tracker.IsOpen(RemoteAction.VpnReturn))
                         {
                             lastOrphanVpnReturnAt = MpSession.Now;
                             MpLog.Info("vpn: host shows slot " + hostGuardVpn + " carried by guard without local carry; sending VpnReturn");

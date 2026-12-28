@@ -121,6 +121,11 @@ namespace WTTG2MP.Game.Mirror
         static float hostCallArrivedAt = -100f;
         static bool hostRidePending;
         static float hostRidePendingAt = -100f;
+        // The host ride this plugin started and has not finished (safe ride before the game takes over, or a guard ride):
+        // ClearSceneCache runs it so a session ending mid-ride never leaves ForceLock, HostUnmannedMoving or the cabin stuck.
+        static Action abortHostRide;
+        // The cabin tween of a guard ride: the only elevator tween this plugin may kill (never the game's own ride tween).
+        static Tween guardRideTween;
         static int hostLastRideTarget = 8;
         static int guestRidingStartedFrame;
         static int guestRideFromFloor = -1;
@@ -315,10 +320,16 @@ namespace WTTG2MP.Game.Mirror
             vpnVolClear = AccessTools.Method(typeof(VPNVolume), "clearRemoteVPNFromList");
         }
 
-        public static void ClearSceneCache()
+        /// <summary>
+        /// Drops the per-world caches. A host ride the plugin started is finished first. The game's own ride tween is never
+        /// killed on the host: its OnComplete ungrounds the player and clears Elevating. Only the mirroring guest
+        /// (<paramref name="killCabinTweens"/>) kills every cabin tween, because its cabin only follows the host.
+        /// </summary>
+        public static void ClearSceneCache(bool killCabinTweens = false)
         {
+            AbortHostRide();
             worldGen++;
-            if (GameCompat.Plus)
+            if (killCabinTweens && GameCompat.Plus)
             {
                 GameObject elev = ElevatorGo();
                 if (elev != null) DOTween.Kill(elev.transform);
@@ -561,6 +572,28 @@ namespace WTTG2MP.Game.Mirror
             return false;
         }
 
+        static void AbortHostRide()
+        {
+            Action a = abortHostRide;
+            abortHostRide = null;
+            if (a != null)
+            {
+                try { a(); }
+                catch (Exception e) { MpLog.Warn("elevator: could not finish the host ride cleanly: " + e.Message); }
+            }
+            if (guardRideTween != null)
+            {
+                try { if (guardRideTween.IsActive()) guardRideTween.Kill(); }
+                catch (Exception e) { MpLog.Warn("elevator: could not stop the guard ride: " + e.Message); }
+                guardRideTween = null;
+            }
+        }
+
+        static void ClearAbort(Action mine)
+        {
+            if (mine != null && abortHostRide == mine) abortHostRide = null;
+        }
+
         static void ReleaseElevatorHook(InteractionHook oldHook, object curElev)
         {
             if (oldHook != null) oldHook.ForceLock = false;
@@ -591,11 +624,29 @@ namespace WTTG2MP.Game.Mirror
             int gen = worldGen;
             var hook = closeHookGet != null ? closeHookGet.Invoke(close, null) as InteractionHook : null;
             if (hook != null) hook.ForceLock = true;
-            LeaveElevatorCloseUp();
-            PlaySnd(sndStart, 1f);
+            Action abort = null;
+            abort = () =>
+            {
+                hostRidePending = false;
+                ReleaseElevatorHook(hook, ElevatorIns());
+            };
+            abortHostRide = abort;
+            try
+            {
+                LeaveElevatorCloseUp();
+                PlaySnd(sndStart, 1f);
+            }
+            catch
+            {
+                ClearAbort(abort);
+                abort();
+                throw;
+            }
             GameManager.TimeSlinger.FireTimer(1.25f, () =>
             {
                 if (gen != worldGen) return;
+                // From here the game's own sequence (or the release below) owns the hook.
+                ClearAbort(abort);
                 hostRidePending = false;
                 object cur = ElevatorIns();
                 GameObject cab = ElevatorGo();
@@ -675,6 +726,13 @@ namespace WTTG2MP.Game.Mirror
             object close = ElevatorClose(ins);
             InteractionHook hook = close != null && closeHookGet != null ? closeHookGet.Invoke(close, null) as InteractionHook : null;
             if (hook != null) hook.ForceLock = true;
+            Action abort = null;
+            abort = () =>
+            {
+                ReleaseElevatorHook(hook, ElevatorIns());
+                HostUnmannedMoving = false;
+            };
+            abortHostRide = abort;
             try
             {
                 LeaveElevatorCloseUp();
@@ -682,6 +740,7 @@ namespace WTTG2MP.Game.Mirror
                 GameManager.TimeSlinger.FireTimer(1.25f, () =>
                 {
                     if (gen != worldGen) return;
+                    ClearAbort(abort);
                     object cur = ElevatorIns();
                     GameObject cab = ElevatorGo();
                     if (cur == null || cab == null)
@@ -719,43 +778,71 @@ namespace WTTG2MP.Game.Mirror
                         }
                         else if (oldImp != null) oldImp.SetActive(true);
                         float duration = Mathf.Max(0.2f, Mathf.Abs(targetY - cab.transform.position.y) / 1.7f);
-                        cab.transform.DOMoveY(targetY, duration).SetEase(Ease.InOutQuad).OnComplete(() =>
+                        bool arrived = false, finished = false;
+                        Action arrive = () =>
                         {
-                            if (gen != worldGen) return;
-                            Action finishArrival = () =>
-                            {
-                                if (gen != worldGen) return;
-                                object c2 = ElevatorIns();
-                                try
-                                {
-                                    if (c2 != null && elevOpenDoor != null) elevOpenDoor.Invoke(c2, null);
-                                    PlaySnd(sndDing);
-                                }
-                                finally
-                                {
-                                    ReleaseElevatorHook(hook, c2);
-                                    HostUnmannedMoving = false;
-                                }
-                            };
+                            if (arrived) return;
+                            arrived = true;
+                            object cArr = ElevatorIns();
+                            if (cArr != null && elevFloorRef != null) elevFloorRef(cArr) = to;
+                            if (oldImp != null) oldImp.SetActive(true);
+                            if (newImp != null) newImp.SetActive(false);
+                        };
+                        Action<bool> finish = ding =>
+                        {
+                            if (finished) return;
+                            finished = true;
+                            ClearAbort(abort);
+                            guardRideTween = null;
+                            object c2 = ElevatorIns();
                             try
                             {
-                                object cArr = ElevatorIns();
-                                if (cArr != null && elevFloorRef != null) elevFloorRef(cArr) = to;
-                                if (oldImp != null) oldImp.SetActive(true);
-                                if (newImp != null) newImp.SetActive(false);
-                                if (GameManager.TimeSlinger != null) GameManager.TimeSlinger.FireTimer(0.8f, finishArrival);
-                                else finishArrival();
+                                if (c2 != null && elevOpenDoor != null) elevOpenDoor.Invoke(c2, null);
+                                if (ding) PlaySnd(sndDing);
+                            }
+                            finally
+                            {
+                                ReleaseElevatorHook(hook, c2);
+                                HostUnmannedMoving = false;
+                            }
+                        };
+                        // Session or world ends mid-ride: stop only this tween, put the cabin on its target floor and open it.
+                        abort = () =>
+                        {
+                            Tween t = guardRideTween;
+                            guardRideTween = null;
+                            if (t != null && t.IsActive()) t.Kill();
+                            GameObject c = ElevatorGo();
+                            if (c != null && !arrived)
+                            {
+                                Vector3 p = c.transform.position;
+                                c.transform.position = new Vector3(p.x, targetY, p.z);
+                            }
+                            try { arrive(); }
+                            finally { finish(false); }
+                        };
+                        abortHostRide = abort;
+                        guardRideTween = cab.transform.DOMoveY(targetY, duration).SetEase(Ease.InOutQuad).OnComplete(() =>
+                        {
+                            if (gen != worldGen) return;
+                            guardRideTween = null;
+                            try
+                            {
+                                arrive();
+                                if (GameManager.TimeSlinger != null)
+                                    GameManager.TimeSlinger.FireTimer(0.8f, () => { if (gen == worldGen) finish(true); });
+                                else finish(true);
                             }
                             catch
                             {
-                                ReleaseElevatorHook(hook, ElevatorIns());
-                                HostUnmannedMoving = false;
+                                finish(false);
                                 throw;
                             }
                         });
                     }
                     catch
                     {
+                        ClearAbort(abort);
                         ReleaseElevatorHook(hook, ElevatorIns());
                         HostUnmannedMoving = false;
                         throw;
@@ -764,6 +851,7 @@ namespace WTTG2MP.Game.Mirror
             }
             catch
             {
+                ClearAbort(abort);
                 ReleaseElevatorHook(hook, ElevatorIns());
                 HostUnmannedMoving = false;
                 throw;
@@ -1433,6 +1521,8 @@ namespace WTTG2MP.Game.Mirror
             }
         }
 
+        const string HiddenKeypadCode = "-----";
+
         static void ApplyKeypad(BuildingState t)
         {
             if (!t.KeypadOwned) return;
@@ -1444,6 +1534,12 @@ namespace WTTG2MP.Game.Mirror
                 kpCodeRef(ins) = t.KeypadCode;
                 var num = kpNumpad != null ? kpNumpad.GetValue(ins) as Text : null;
                 if (num != null) num.text = t.KeypadCode.ToString("D5", CultureInfo.InvariantCulture);
+            }
+            else if (t.KeypadCode < 0)
+            {
+                // Not the guard (R162): the code is hidden, so hide the random one the local BuyKeypad rolled too.
+                var num = kpNumpad != null ? kpNumpad.GetValue(ins) as Text : null;
+                if (num != null && num.text != HiddenKeypadCode) num.text = HiddenKeypadCode;
             }
             if (kpDoorLockedRef != null && kpDoorLockedRef(ins) != t.KeypadLocked && kpDevTrigger != null)
             {

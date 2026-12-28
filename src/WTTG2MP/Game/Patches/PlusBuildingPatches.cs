@@ -38,6 +38,12 @@ namespace WTTG2MP.Game.Patches
             return s != null && s.Active && s.Role == Role.Guest && !s.OwnsWorld;
         }
 
+        /// <summary>
+        /// A mirroring guest's click on a building object is dropped while the host mirrors the building (1.17+); on an older
+        /// host nothing mirrors it, so the click stays local as before 1.17, like the guard's.
+        /// </summary>
+        static bool BlockMirrorClick() { return IsMirrorGuest() && HostSupportsBuildingSync(); }
+
         /// <summary>CustomElevatorManager.ButtonPressed(int id): no 1-in-100 death in MP; guard sends ElevatorRide.</summary>
         public static bool ElevatorButtonPrefix(int id)
         {
@@ -57,6 +63,12 @@ namespace WTTG2MP.Game.Patches
             }
             if (IsMirrorGuest())
             {
+                if (!HostSupportsBuildingSync())
+                {
+                    // Older host: no building mirror, so the ride stays local (still without the death roll).
+                    BuildingObjects.HostStartSafeLocalRide(id);
+                    return false;
+                }
                 BuildingObjects.LeaveElevatorCloseUp();
                 return false;
             }
@@ -78,7 +90,7 @@ namespace WTTG2MP.Game.Patches
                     Guard.Request(RemoteAction.ElevatorCall, floor);
                 return false;
             }
-            if (IsMirrorGuest()) return false;
+            if (BlockMirrorClick()) return false;
             MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
             if (s == null || !s.Active) return true;
             if (BuildingObjects.HostIsElevatorMoving()) return false;
@@ -114,7 +126,7 @@ namespace WTTG2MP.Game.Patches
                 }
                 return true;
             }
-            return !IsMirrorGuest();
+            return !BlockMirrorClick();
         }
 
         /// <summary>RouterBehaviour.leftClickAction(): guard sends RouterToggle.</summary>
@@ -126,7 +138,7 @@ namespace WTTG2MP.Game.Patches
                 Guard.Request(RemoteAction.RouterToggle, 0);
                 return false;
             }
-            return !IsMirrorGuest();
+            return !BlockMirrorClick();
         }
 
         /// <summary>RouterBehaviour.rightClickAction(): guard sends RouterRestart.</summary>
@@ -138,13 +150,13 @@ namespace WTTG2MP.Game.Patches
                 Guard.Request(RemoteAction.RouterRestart, 0);
                 return false;
             }
-            return !IsMirrorGuest();
+            return !BlockMirrorClick();
         }
 
         /// <summary>TarotCardsBehaviour.leftClickAction(): only the hacker draws tarot cards (R147).</summary>
         public static bool TarotPullPrefix()
         {
-            if (!IsGuardGuest()) return !IsMirrorGuest();
+            if (!IsGuardGuest()) return !BlockMirrorClick();
             Guard.Notice("The tarot cards are the hacker's");
             return false;
         }
@@ -158,7 +170,7 @@ namespace WTTG2MP.Game.Patches
                 Guard.RequestVpn(__instance, RemoteAction.VpnTake, Vector3.zero, Vector3.zero);
                 return false;
             }
-            return !IsMirrorGuest();
+            return !BlockMirrorClick();
         }
 
         /// <summary>RemoteVPNObject.PlaceMe(Vector3, Vector3): guard sends VpnPlace.</summary>
@@ -170,7 +182,7 @@ namespace WTTG2MP.Game.Patches
                 Guard.RequestVpn(__instance, RemoteAction.VpnPlace, SetPosition, SetRotation);
                 return false;
             }
-            return !IsMirrorGuest();
+            return !BlockMirrorClick();
         }
 
         /// <summary>RemoteVPNManager.ReturnRemoteVPN(): guard sends VpnReturn.</summary>
@@ -182,7 +194,7 @@ namespace WTTG2MP.Game.Patches
                 Guard.RequestVpn(BuildingObjects.CarriedVpn(), RemoteAction.VpnReturn, Vector3.zero, Vector3.zero);
                 return false;
             }
-            return !IsMirrorGuest();
+            return !BlockMirrorClick();
         }
     }
 }
