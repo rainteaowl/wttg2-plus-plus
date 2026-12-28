@@ -304,7 +304,11 @@ namespace WTTG2MP.Core.Rules
             if (r.Action == RemoteAction.RouterToggle || r.Action == RemoteAction.RouterRestart)
             {
                 double left = CooldownLeft(r.Action, now);
-                if (left > 0) return RequestVerdict.No(RequestReason.Cooldown, left.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                if (left > 0)
+                {
+                    double tenths = Math.Max(0.1, Math.Ceiling(left * 10.0 - 1e-9) / 10.0);
+                    return RequestVerdict.No(RequestReason.Cooldown, tenths.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                }
             }
             switch (r.Action)
             {

@@ -506,7 +506,16 @@ namespace WTTG2MP.Core.Tests
             // RouterToggle cooldown (0.5 s) blocks rapid repeats without blocking RouterRestart
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.0, g, b).Accepted);
             v.Commit(RemoteAction.RouterToggle, 10.0);
-            Assert.Equal(RequestReason.Cooldown, v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.2, g, b).Reason);
+            RequestVerdict cdMid = v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.2, g, b);
+            Assert.Equal(RequestReason.Cooldown, cdMid.Reason);
+            Assert.Equal("0.3 s", cdMid.Detail);
+            // Sub-tenth remainders round up to tenths and never display "0.0 s"
+            RequestVerdict cdTail = v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.49, g, b);
+            Assert.Equal(RequestReason.Cooldown, cdTail.Reason);
+            Assert.Equal("0.1 s", cdTail.Detail);
+            RequestVerdict cdTiny = v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.4999, g, b);
+            Assert.Equal(RequestReason.Cooldown, cdTiny.Reason);
+            Assert.Equal("0.1 s", cdTiny.Detail);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 10.2, g, b).Accepted);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 10.5, g, b).Accepted);
 
@@ -952,7 +961,9 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(HostState.Listening, host.State);
             Assert.Equal(0, host.GuestProtoMinor);
 
-            // 1.17 guest joins -> GuestProtoMinor == 17, then disconnects and resume window expires -> resets to 0
+            // 1.17 guest joins -> GuestProtoMinor == 17, disconnects, resumes within the window -> updated from new Hello
+            bool joinedAsResume = false;
+            host.GuestJoined += r => joinedAsResume = r;
             var c17 = new MemoryTransport(net);
             int conn17 = c17.Connect("127.0.0.1", 26950);
             c17.Poll(16);
@@ -968,9 +979,37 @@ namespace WTTG2MP.Core.Tests
             }));
             host.Tick();
             Assert.Equal(HostState.GuestConnected, host.State);
+            Assert.False(joinedAsResume);
             Assert.Equal(17, host.GuestProtoMinor);
+            string resumeToken = host.Slot.Token;
+            Assert.False(string.IsNullOrEmpty(resumeToken));
 
             c17.Disconnect(conn17, "dropped");
+            host.Tick();
+            Assert.Equal(HostState.GuestLost, host.State);
+
+            clock.Now += 1;
+            var cResumed = new MemoryTransport(net);
+            int connResumed = cResumed.Connect("127.0.0.1", 26950);
+            cResumed.Poll(16);
+            host.Tick();
+            cResumed.Send(connResumed, Codec.Encode(new HelloMsg
+            {
+                ProtoMajor = ProtocolInfo.ProtoMajor,
+                ProtoMinor = 16,
+                ModVersion = "0.15.1",
+                GameBuildId = "b1",
+                PlayerName = "NewGuest",
+                Mode = ModeId.Operator,
+                ResumeToken = resumeToken,
+            }));
+            host.Tick();
+            Assert.Equal(HostState.GuestConnected, host.State);
+            Assert.True(joinedAsResume);
+            Assert.Equal(16, host.GuestProtoMinor);
+
+            // Disconnect again and let the resume window expire -> resets to 0
+            cResumed.Disconnect(connResumed, "dropped again");
             host.Tick();
             Assert.Equal(HostState.GuestLost, host.State);
             clock.Now += host.Slot.Window + 1;
