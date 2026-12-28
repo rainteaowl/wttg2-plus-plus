@@ -100,13 +100,14 @@ namespace WTTG2MP.Game.Mirror
                 BuildingObjects.ClearSceneCache(true);
                 BuildingObjects.ScanScene();
             }
+            bool localRideFallback = s.Guest == null || s.Guest.Welcome == null || s.Guest.Welcome.HostProtoMinor < ProtocolInfo.BuildingMinor;
             if (!s.IsGuestActive || s.Guest == null || !s.Guest.IsConnected)
             {
                 // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride,
                 // and drop stale targets so reconnect waits for the fresh Full sent on Ready.
                 BuildingObjects.EndGuestRide(ref guestRiding);
                 BuildingObjects.ReleaseGuestElevatorCloseLock();
-                BuildingObjects.TickGuestPending(guestRiding);
+                BuildingObjects.TickGuestPending(guestRiding, localRideFallback);
                 target = null;
                 targetFull = false;
                 discreteDirty = false;
@@ -114,7 +115,7 @@ namespace WTTG2MP.Game.Mirror
                 return;
             }
             if (pendingVpnTake >= 0 && MpSession.Now - pendingVpnAt > 6.0) pendingVpnTake = -1;
-            BuildingObjects.TickGuestPending(guestRiding);
+            BuildingObjects.TickGuestPending(guestRiding, localRideFallback);
             if (target == null) return;
 
             bool full = targetFull;

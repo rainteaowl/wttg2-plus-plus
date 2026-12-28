@@ -82,10 +82,10 @@ namespace WTTG2MP.Game.Patches
         public static bool ElevatorCallPrefix(object __instance)
         {
             if (Replay.Active) return true;
-            int floor = BuildingObjects.CallFloorOf(__instance);
             if (IsGuardGuest())
             {
                 if (!HostSupportsBuildingSync()) return true;
+                int floor = BuildingObjects.CallFloorOf(__instance);
                 if (BuildingState.IsElevatorFloor(floor) && floor != BuildingObjects.ElevatorFloor())
                     Guard.Request(RemoteAction.ElevatorCall, floor);
                 return false;

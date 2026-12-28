@@ -751,6 +751,7 @@ namespace WTTG2MP.Game.Modes.Operator
             MpSession ms = Plugin.Instance.Session;
             anomalies.SignalOf = SignalOf;
             anomalies.Engage(main, feeds, anchors, ms.Guest != null && ms.Guest.Welcome != null ? ms.Guest.Welcome.Anomalies : null);
+            viewLods.ClearCache();
             Engaged = true;
             wasConnected = true;
             LateUpdate();

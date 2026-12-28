@@ -102,7 +102,7 @@ namespace WTTG2MP.Game.Mirror
 
         // Runtime cached scene references (cleared per world)
         static readonly LightTrigger[] aptSwitches = new LightTrigger[5];
-        static readonly Dictionary<int, Component> elevCallButtons = new Dictionary<int, Component>();
+        static readonly Dictionary<int, List<Component>> elevCallButtons = new Dictionary<int, List<Component>>();
         static Light elevLight;
         static GameObject elevLightOwner;
         static bool switchesScanned;
@@ -129,12 +129,17 @@ namespace WTTG2MP.Game.Mirror
         static int hostLastRideTarget = 8;
         static int guestRidingStartedFrame;
         static int guestRideFromFloor = -1;
+        static bool guestSawElevatorMoving;
+        static bool guestLatchedInside;
         static bool pendingLeaveCloseUp;
         static bool pendingGuestUnlock;
         static object lastGuestElevIns;
         static int lastGuestElevFloor = -1;
         static int lastGuestCloseFloor = -1;
         static bool guestCloseLocked;
+        const float GuestReconcileInterval = 1f;
+        static float lastGuestReconcileAt = -100f;
+        static bool sulphurClampLogged;
 
         static readonly Vector3 RouterPos = new Vector3(-5.66f, 39.1f, -1.93f);
         static readonly Vector3 RouterRot = new Vector3(0f, -86f, 0f);
@@ -356,6 +361,8 @@ namespace WTTG2MP.Game.Mirror
             hostLastRideTarget = 8;
             guestRidingStartedFrame = 0;
             guestRideFromFloor = -1;
+            guestSawElevatorMoving = false;
+            guestLatchedInside = false;
             pendingSecCam = false;
             pendingRouterMove = false;
             pendingLeaveCloseUp = false;
@@ -364,6 +371,8 @@ namespace WTTG2MP.Game.Mirror
             lastGuestElevFloor = -1;
             lastGuestCloseFloor = -1;
             guestCloseLocked = false;
+            lastGuestReconcileAt = -100f;
+            sulphurClampLogged = false;
         }
 
         public static void ReleaseGuestElevatorCloseLock()
@@ -384,6 +393,9 @@ namespace WTTG2MP.Game.Mirror
             lastGuestElevIns = null;
             lastGuestElevFloor = -1;
             lastGuestCloseFloor = -1;
+            guestSawElevatorMoving = false;
+            guestLatchedInside = false;
+            lastGuestReconcileAt = -100f;
             pendingSecCam = false;
             pendingRouterMove = false;
         }
@@ -550,23 +562,21 @@ namespace WTTG2MP.Game.Mirror
             if (HostCallTarget > 0)
             {
                 float now = Time.time;
-                if (now - hostCallStartedAt > 40f)
+                bool atTarget = elev != null && Mathf.Abs(elev.transform.position.y - BuildingState.ElevatorFloorY(HostCallTarget)) <= 0.05f;
+                if (!atTarget)
                 {
+                    // DOTween.IsTweening(elev.transform) was already false above: allow 1 s for startup, then assume the call tween died.
+                    hostCallArrivedAt = -100f;
+                    if (now - hostCallStartedAt < 1f) return true;
                     HostCallTarget = -1;
-                    hostCallArrivedAt = -100f;
                 }
-                else if (elev != null && Mathf.Abs(elev.transform.position.y - BuildingState.ElevatorFloorY(HostCallTarget)) > 0.05f)
-                {
-                    hostCallArrivedAt = -100f;
-                    return true;
-                }
-                else if (now - hostCallStartedAt < 1.2f) return true;
                 else
                 {
                     // CallElevator waits 0.8 s after DOMoveY finishes before re-enabling myDoor and calling OpenMyDoor.
                     if (hostCallArrivedAt < 0f) hostCallArrivedAt = now;
+                    float sinceArrived = now - hostCallArrivedAt;
                     GameObject door = ElevatorDoorGo(ins);
-                    if ((door != null && !door.activeSelf) || now - hostCallArrivedAt < 0.9f) return true;
+                    if (sinceArrived < 0.9f || (door != null && !door.activeSelf && sinceArrived < 3f)) return true;
                     HostCallTarget = -1;
                     hostCallArrivedAt = -100f;
                 }
@@ -937,7 +947,7 @@ namespace WTTG2MP.Game.Mirror
         const float ElevCallRescanInterval = 1f;
         static float elevCallScanAt = -100f;
 
-        public static bool HostTargetPos(Core.Rules.RemoteAction action, int light, out Vec3 pos)
+        public static bool HostTargetPos(Core.Rules.RemoteAction action, int light, bool hasGuardHead, Vec3 guardHead, out Vec3 pos)
         {
             pos = default(Vec3);
             if (!GameCompat.Plus) return false;
@@ -949,8 +959,9 @@ namespace WTTG2MP.Game.Mirror
                     if (callType == null || callFloorRef == null) return false;
                     // Checked before any rescan: a bad floor from a modified guest must not cost a full scene scan.
                     if (!BuildingState.IsElevatorFloor(light)) return false;
-                    if ((!elevCallButtons.TryGetValue(light, out c) || c == null)
-                        && Time.realtimeSinceStartup - elevCallScanAt >= ElevCallRescanInterval)
+                    List<Component> buttons;
+                    bool hasLive = elevCallButtons.TryGetValue(light, out buttons) && HasLiveComponent(buttons);
+                    if (!hasLive && Time.realtimeSinceStartup - elevCallScanAt >= ElevCallRescanInterval)
                     {
                         elevCallScanAt = Time.realtimeSinceStartup;
                         elevCallButtons.Clear();
@@ -959,10 +970,14 @@ namespace WTTG2MP.Game.Mirror
                             Component b = o as Component;
                             if (b == null || b.gameObject.hideFlags != HideFlags.None || !b.gameObject.scene.IsValid() || !b.gameObject.scene.isLoaded) continue;
                             int floor = callFloorRef(b);
-                            if (BuildingState.IsElevatorFloor(floor)) elevCallButtons[floor] = b;
+                            if (!BuildingState.IsElevatorFloor(floor)) continue;
+                            List<Component> list;
+                            if (!elevCallButtons.TryGetValue(floor, out list)) elevCallButtons[floor] = list = new List<Component>(2);
+                            list.Add(b);
                         }
-                        elevCallButtons.TryGetValue(light, out c);
+                        elevCallButtons.TryGetValue(light, out buttons);
                     }
+                    c = NearestCallButton(buttons, hasGuardHead, guardHead);
                     break;
                 case Core.Rules.RemoteAction.KeypadLock:
                 {
@@ -978,6 +993,38 @@ namespace WTTG2MP.Game.Mirror
             if (c == null) return false;
             pos = V(c.transform.position);
             return true;
+        }
+
+        static bool HasLiveComponent(List<Component> list)
+        {
+            if (list == null) return false;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null) return true;
+            return false;
+        }
+
+        static Component NearestCallButton(List<Component> list, bool hasGuardHead, Vec3 guardHead)
+        {
+            if (list == null) return null;
+            Component best = null;
+            float bestDistSq = float.PositiveInfinity;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Component b = list[i];
+                if (b == null) continue;
+                if (!hasGuardHead) return b;
+                Vector3 bp = b.transform.position;
+                float dx = bp.x - guardHead.X;
+                float dy = bp.y - guardHead.Y;
+                float dz = bp.z - guardHead.Z;
+                float d2 = dx * dx + dy * dy + dz * dz;
+                if (best == null || d2 < bestDistSq)
+                {
+                    bestDistSq = d2;
+                    best = b;
+                }
+            }
+            return best;
         }
 
         // ---- Router / Sulphur / Tarot singleton helpers
@@ -1123,6 +1170,22 @@ namespace WTTG2MP.Game.Mirror
             // checks reach, so refuse a spot (from a modified guest) that is not on such a surface.
             if (!OnStickySurface(targetPos))
                 return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.UnknownTarget, "not a surface a remote VPN sticks to");
+            // Also validate against VPNVolume bounds and occupancy (the game refuses placement when GetVPNValues returns 2500).
+            if (GameManager.WorldManager == null)
+                return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Failed, "no VPN zones");
+            Vector3 prevPos = vpn.transform.position;
+            float vpnVal;
+            try
+            {
+                vpn.transform.position = targetPos;
+                vpnVal = GameManager.WorldManager.GetVPNValues(vpn.transform);
+            }
+            finally
+            {
+                vpn.transform.position = prevPos;
+            }
+            if (vpnVal.Equals(2500f))
+                return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.UnknownTarget, "not in a free VPN zone");
             int key = targetPos.GetHashCode();
             RemoteVPNManager m = VpnManager;
             RemoteVPNManagerData d = m != null && vpnDataRef != null ? vpnDataRef(m) : null;
@@ -1191,6 +1254,17 @@ namespace WTTG2MP.Game.Mirror
         // ------------------------------------------------------------------ Host read
 
         /// <summary>
+        /// Re-asserts movement lock while the local player rides via <see cref="HostStartSafeLocalRide"/> /
+        /// <c>StartElevatorSequence</c> (a deferred <c>CloseUpTrigger.leaveClose</c> tween calls <c>SetMasterLock(false)</c>).
+        /// Shared by host <see cref="Read"/>, Versus <see cref="TickLocalRide"/>, and pre-1.17-host fallback guests.
+        /// </summary>
+        static void AssertLocalRideLock(object eIns)
+        {
+            if (RawElevating() && roamController.Ins != null && HostIsRidingElevator(eIns))
+                LockControl(roamController.Ins) = true;
+        }
+
+        /// <summary>
         /// Versus (each player owns an independent world and skips <see cref="Read"/>): keeps the two elevator-ride helpers
         /// needed by <see cref="HostStartSafeLocalRide"/> (R161) alive without scanning or mirroring building state.
         /// </summary>
@@ -1202,11 +1276,7 @@ namespace WTTG2MP.Game.Mirror
             try
             {
                 TickPendingLeaveCloseUp();
-                if (RawElevating() && roamController.Ins != null)
-                {
-                    object eIns = ElevatorIns();
-                    if (HostIsRidingElevator(eIns)) LockControl(roamController.Ins) = true;
-                }
+                AssertLocalRideLock(ElevatorIns());
             }
             catch (Exception e) { LogApplyError("local ride tick", e, ref tickErrors); }
         }
@@ -1261,9 +1331,7 @@ namespace WTTG2MP.Game.Mirror
 
                 ElevatorRider rider = ElevatorRider.None;
                 bool hostRidingElev = HostIsRidingElevator(eIns);
-                // Re-assert movement lock while the host rides (a deferred CloseUpTrigger.leaveClose tween calls SetMasterLock(false))
-                if (hostRidingElev && moving && roamController.Ins != null)
-                    LockControl(roamController.Ins) = true;
+                AssertLocalRideLock(eIns);
                 bool hostInElev = hostRidingElev
                     || (roamController.Ins != null && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), y));
                 if (hostInElev) rider |= ElevatorRider.Host;
@@ -1287,7 +1355,13 @@ namespace WTTG2MP.Game.Mirror
             s.KilledLightsMask = killed;
 
             // Sulphur
-            s.SulphurCount = sulphurAmountRef != null ? (byte)Mathf.Clamp(sulphurAmountRef(), 0, BuildingState.MaxSulphur) : (byte)0;
+            int rawSulphur = sulphurAmountRef != null ? sulphurAmountRef() : 0;
+            if (rawSulphur > BuildingState.MaxSulphur && !sulphurClampLogged)
+            {
+                sulphurClampLogged = true;
+                MpLog.Warn("building: clamping sulphur count " + rawSulphur + " to " + BuildingState.MaxSulphur);
+            }
+            s.SulphurCount = (byte)Mathf.Clamp(rawSulphur, 0, BuildingState.MaxSulphur);
 
             // Router
             object rIns = RouterIns();
@@ -1343,7 +1417,7 @@ namespace WTTG2MP.Game.Mirror
 
         // ------------------------------------------------------------------ Guest apply
 
-        public static void TickGuestPending(bool guestRiding)
+        public static void TickGuestPending(bool guestRiding, bool localRideFallback = false)
         {
             if (!GameCompat.Plus) return;
             EnsureBound();
@@ -1351,6 +1425,8 @@ namespace WTTG2MP.Game.Mirror
             // neither skips the others nor the rest of Plugin.Update.
             try { TickPendingLeaveCloseUp(); }
             catch (Exception e) { LogApplyError("close-up leave", e, ref tickErrors); }
+            try { if (localRideFallback) AssertLocalRideLock(ElevatorIns()); }
+            catch (Exception e) { LogApplyError("local ride lock", e, ref tickErrors); }
             try { TickPendingGuestUnlock(guestRiding); }
             catch (Exception e) { LogApplyError("guest unlock", e, ref tickErrors); }
             try { if (pendingSecCam) TryInstallSecCam(); }
@@ -1387,16 +1463,30 @@ namespace WTTG2MP.Game.Mirror
             try { ApplyElevator(t, full, discreteDirty, guardMode, ref guestRiding); }
             catch (Exception e) { LogApplyError("elevator", e, ref errors); }
 
+            bool reconcile = false;
             if (full || discreteDirty)
+            {
+                lastGuestReconcileAt = Time.realtimeSinceStartup;
+            }
+            else if (Time.realtimeSinceStartup - lastGuestReconcileAt >= GuestReconcileInterval)
+            {
+                lastGuestReconcileAt = Time.realtimeSinceStartup;
+                reconcile = true;
+            }
+
+            if (full || discreteDirty || reconcile)
             {
                 try { ApplyKeypad(t); }
                 catch (Exception e) { LogApplyError("keypad", e, ref errors); }
-                try { ApplyKilledLights(t); }
-                catch (Exception e) { LogApplyError("killed lights", e, ref errors); }
                 try { ApplySulphur(t); }
                 catch (Exception e) { LogApplyError("sulphur", e, ref errors); }
                 try { ApplyRouter(t); }
                 catch (Exception e) { LogApplyError("router", e, ref errors); }
+            }
+            if (full || discreteDirty)
+            {
+                try { ApplyKilledLights(t); }
+                catch (Exception e) { LogApplyError("killed lights", e, ref errors); }
                 try { ApplyTarot(t); }
                 catch (Exception e) { LogApplyError("tarot", e, ref errors); }
                 try { ApplySecCam(t); }
@@ -1415,7 +1505,12 @@ namespace WTTG2MP.Game.Mirror
         {
             if (StateManager.PlayerState == PLAYER_STATE.BUSY) return true;
             if (GameManager.PauseManager != null && GameManager.PauseManager.Paused) return true;
-            return Plugin.Instance != null && Plugin.Instance.OperatorGuest != null && Plugin.Instance.OperatorGuest.Engaged;
+            if (Plugin.Instance != null)
+            {
+                if (Plugin.Instance.OperatorGuest != null && Plugin.Instance.OperatorGuest.Engaged) return true;
+                if (Plugin.Instance.CoopGuest != null && Plugin.Instance.CoopGuest.Life.Status != Core.Rules.GuardStatus.Alive) return true;
+            }
+            return false;
         }
 
         static bool IsElevatorCloseUpActive(object close)
@@ -1432,6 +1527,8 @@ namespace WTTG2MP.Game.Mirror
             {
                 EndGuestRide(ref guestRiding);
                 ReleaseGuestElevatorCloseLock();
+                guestSawElevatorMoving = false;
+                guestLatchedInside = false;
                 return;
             }
             object eIns = ElevatorIns();
@@ -1440,6 +1537,8 @@ namespace WTTG2MP.Game.Mirror
             {
                 EndGuestRide(ref guestRiding);
                 ReleaseGuestElevatorCloseLock();
+                guestSawElevatorMoving = false;
+                guestLatchedInside = false;
                 return;
             }
             if (!ReferenceEquals(eIns, lastGuestElevIns))
@@ -1448,6 +1547,8 @@ namespace WTTG2MP.Game.Mirror
                 lastGuestElevFloor = -1;
                 lastGuestCloseFloor = -1;
                 guestCloseLocked = false;
+                guestSawElevatorMoving = false;
+                guestLatchedInside = false;
             }
 
             // Mirror the host's ForceLock on the panel close-up while moving and leave if already in/entering it
@@ -1467,13 +1568,31 @@ namespace WTTG2MP.Game.Mirror
                     LeaveElevatorCloseUp();
             }
 
-            // Start riding if the elevator begins moving while the local guard stands inside the cabin
-            if (guardMode && t.ElevatorMoving && !guestRiding && roamController.Ins != null && !GuardControlBlocked())
+            bool guardInWorld = Plugin.Instance == null || Plugin.Instance.CoopGuest == null || Plugin.Instance.CoopGuest.InWorld;
+            if (!t.ElevatorMoving)
             {
-                bool inside = BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y);
+                guestSawElevatorMoving = false;
+                guestLatchedInside = false;
+            }
+            else if (!guestSawElevatorMoving)
+            {
+                guestSawElevatorMoving = true;
+                float departureCabinY = full ? t.ElevatorY : elev.transform.position.y;
+                guestLatchedInside = guardMode && guardInWorld && roamController.Ins != null
+                    && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), departureCabinY);
+            }
+
+            // Start riding if the elevator is moving while the local guard stands inside the cabin.
+            // Do not gate on GuardControlBlocked() (e.g. PLAYER_STATE.BUSY in the panel close-up or paused) so the guard
+            // is never left behind; GuardControlBlocked() still gates unlocking in EndGuestRide / TickPendingGuestUnlock.
+            if (guardMode && guardInWorld && t.ElevatorMoving && !guestRiding && roamController.Ins != null)
+            {
+                bool inside = guestLatchedInside
+                    || BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y);
                 if (inside)
                 {
                     guestRiding = true;
+                    guestLatchedInside = false;
                     pendingGuestUnlock = false;
                     LeaveElevatorCloseUp();
                     roamController.Ins.transform.SetParent(elev.transform, true);

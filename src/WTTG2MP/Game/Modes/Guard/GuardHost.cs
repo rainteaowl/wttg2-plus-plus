@@ -279,7 +279,7 @@ namespace WTTG2MP.Game.Modes.Guard
             Vec3 head;
             bool hasHead = ghosts.TryPeerHead(out head);
             var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount };
-            ctx.HasTargetPos = BuildingObjects.HostTargetPos(r.Action, r.Light, out ctx.TargetPos);
+            ctx.HasTargetPos = BuildingObjects.HostTargetPos(r.Action, r.Light, hasHead, head, out ctx.TargetPos);
             BuildingState building = GameCompat.Plus && Plugin.Instance.BuildingHost != null && Plugin.Instance.BuildingHost.HasWorld
                 ? Plugin.Instance.BuildingHost.Current : null;
             RequestReason coopNo = Coop != null ? Coop.Refuse(r) : RequestReason.Ok;
@@ -305,6 +305,7 @@ namespace WTTG2MP.Game.Modes.Guard
             LastReason = v.Reason;
             if (v.Accepted)
             {
+                validator.Commit(r.Action, now);
                 Applied++;
                 MpLog.Info("guard request #" + r.Id + " applied: " + what);
                 if (r.Action == RemoteAction.DoorUse && Coop != null) Coop.OnGuardOpened(r.Target);

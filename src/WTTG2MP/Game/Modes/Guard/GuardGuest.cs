@@ -267,7 +267,8 @@ namespace WTTG2MP.Game.Modes.Guard
             }
             if (door != null) requestDoors[r.Id] = door;
             Sent++;
-            MpLog.Info("guard request #" + r.Id + ": " + a + (door != null ? " " + door : arg != 0 ? " " + arg : ""));
+            string detail = door != null ? " " + door : (a != RemoteAction.KeypadLock && arg != 0 ? " " + arg : "");
+            MpLog.Info("guard request #" + r.Id + ": " + a + detail);
             return true;
         }
 

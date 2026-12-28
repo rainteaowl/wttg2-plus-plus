@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace WTTG2MP.Game.Modes.Operator
 {
@@ -24,8 +25,20 @@ namespace WTTG2MP.Game.Modes.Operator
         /// <summary>The heights below the camera that stand for the hacker's eyes and body.</summary>
         static readonly float[] Below = { 0f, 1f, 2f };
 
+        static int sceneGen;
+        static bool sceneHooked;
+
+        static void EnsureSceneHook()
+        {
+            if (sceneHooked) return;
+            sceneHooked = true;
+            SceneManager.sceneLoaded += (s, m) => sceneGen++;
+            SceneManager.sceneUnloaded += s => sceneGen++;
+        }
+
         readonly List<DistanceLOD> forced = new List<DistanceLOD>();
         DistanceLOD[] cached;
+        int cachedGen = -1;
         Vector3 at;
         bool standing;
 
@@ -78,11 +91,21 @@ namespace WTTG2MP.Game.Modes.Operator
         /// <summary>The big view stands at <paramref name="p"/>: the groups of that spot on, the others back to the game.</summary>
         public void StandAt(Vector3 p)
         {
+            EnsureSceneHook();
+            if (cached != null && cachedGen != sceneGen)
+            {
+                cached = null;
+                standing = false;
+            }
             if (standing && p == at) return;
             Release();
             standing = true;
             at = p;
-            if (cached == null) cached = Object.FindObjectsOfType<DistanceLOD>();
+            if (cached == null)
+            {
+                cached = Object.FindObjectsOfType<DistanceLOD>();
+                cachedGen = sceneGen;
+            }
             for (int i = 0; i < cached.Length; i++)
             {
                 DistanceLOD lod = cached[i];
@@ -95,7 +118,7 @@ namespace WTTG2MP.Game.Modes.Operator
         }
 
         /// <summary>Drops the per-world DistanceLOD cache (call when leaving the console or world).</summary>
-        public void ClearCache() { cached = null; }
+        public void ClearCache() { cached = null; cachedGen = -1; }
 
         /// <summary>Gives every forced group back to the game's culling.</summary>
         public void Release()
