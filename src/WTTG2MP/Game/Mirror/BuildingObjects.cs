@@ -129,8 +129,6 @@ namespace WTTG2MP.Game.Mirror
         static int hostLastRideTarget = 8;
         static int guestRidingStartedFrame;
         static int guestRideFromFloor = -1;
-        static bool guestSawElevatorMoving;
-        static bool guestLatchedInside;
         static bool pendingLeaveCloseUp;
         static bool pendingGuestUnlock;
         static object lastGuestElevIns;
@@ -139,7 +137,9 @@ namespace WTTG2MP.Game.Mirror
         static bool guestCloseLocked;
         const float GuestReconcileInterval = 1f;
         static float lastGuestReconcileAt = -100f;
+        static int lastSulphurVisualCount = -1;
         static bool sulphurClampLogged;
+        static Transform vpnProbe;
 
         static readonly Vector3 RouterPos = new Vector3(-5.66f, 39.1f, -1.93f);
         static readonly Vector3 RouterRot = new Vector3(0f, -86f, 0f);
@@ -361,8 +361,6 @@ namespace WTTG2MP.Game.Mirror
             hostLastRideTarget = 8;
             guestRidingStartedFrame = 0;
             guestRideFromFloor = -1;
-            guestSawElevatorMoving = false;
-            guestLatchedInside = false;
             pendingSecCam = false;
             pendingRouterMove = false;
             pendingLeaveCloseUp = false;
@@ -372,6 +370,7 @@ namespace WTTG2MP.Game.Mirror
             lastGuestCloseFloor = -1;
             guestCloseLocked = false;
             lastGuestReconcileAt = -100f;
+            lastSulphurVisualCount = -1;
             sulphurClampLogged = false;
         }
 
@@ -393,9 +392,8 @@ namespace WTTG2MP.Game.Mirror
             lastGuestElevIns = null;
             lastGuestElevFloor = -1;
             lastGuestCloseFloor = -1;
-            guestSawElevatorMoving = false;
-            guestLatchedInside = false;
             lastGuestReconcileAt = -100f;
+            lastSulphurVisualCount = -1;
             pendingSecCam = false;
             pendingRouterMove = false;
         }
@@ -1162,6 +1160,17 @@ namespace WTTG2MP.Game.Mirror
             return false;
         }
 
+        static Transform VpnProbe()
+        {
+            if (vpnProbe == null)
+            {
+                var go = new GameObject("WTTG2MP VpnProbe") { hideFlags = HideFlags.HideAndDontSave };
+                go.SetActive(false);
+                vpnProbe = go.transform;
+            }
+            return vpnProbe;
+        }
+
         public static Core.Rules.RequestVerdict HostPlaceVpn(RemoteVPNObject vpn, Vec3 pos, Vec3 rot)
         {
             if (vpn == null) throw new InvalidOperationException("no carried VPN");
@@ -1173,18 +1182,9 @@ namespace WTTG2MP.Game.Mirror
             // Also validate against VPNVolume bounds and occupancy (the game refuses placement when GetVPNValues returns 2500).
             if (GameManager.WorldManager == null)
                 return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.Failed, "no VPN zones");
-            Vector3 prevPos = vpn.transform.position;
-            float vpnVal;
-            try
-            {
-                vpn.transform.position = targetPos;
-                vpnVal = GameManager.WorldManager.GetVPNValues(vpn.transform);
-            }
-            finally
-            {
-                vpn.transform.position = prevPos;
-            }
-            if (vpnVal.Equals(2500f))
+            Transform probe = VpnProbe();
+            probe.position = targetPos;
+            if (GameManager.WorldManager.GetVPNValues(probe).Equals(2500f))
                 return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.UnknownTarget, "not in a free VPN zone");
             int key = targetPos.GetHashCode();
             RemoteVPNManager m = VpnManager;
@@ -1476,7 +1476,7 @@ namespace WTTG2MP.Game.Mirror
 
             if (full || discreteDirty || reconcile)
             {
-                try { ApplyKeypad(t); }
+                try { ApplyKeypad(t, reconcile); }
                 catch (Exception e) { LogApplyError("keypad", e, ref errors); }
                 try { ApplySulphur(t); }
                 catch (Exception e) { LogApplyError("sulphur", e, ref errors); }
@@ -1527,8 +1527,6 @@ namespace WTTG2MP.Game.Mirror
             {
                 EndGuestRide(ref guestRiding);
                 ReleaseGuestElevatorCloseLock();
-                guestSawElevatorMoving = false;
-                guestLatchedInside = false;
                 return;
             }
             object eIns = ElevatorIns();
@@ -1537,8 +1535,6 @@ namespace WTTG2MP.Game.Mirror
             {
                 EndGuestRide(ref guestRiding);
                 ReleaseGuestElevatorCloseLock();
-                guestSawElevatorMoving = false;
-                guestLatchedInside = false;
                 return;
             }
             if (!ReferenceEquals(eIns, lastGuestElevIns))
@@ -1547,8 +1543,6 @@ namespace WTTG2MP.Game.Mirror
                 lastGuestElevFloor = -1;
                 lastGuestCloseFloor = -1;
                 guestCloseLocked = false;
-                guestSawElevatorMoving = false;
-                guestLatchedInside = false;
             }
 
             // Mirror the host's ForceLock on the panel close-up while moving and leave if already in/entering it
@@ -1568,33 +1562,29 @@ namespace WTTG2MP.Game.Mirror
                     LeaveElevatorCloseUp();
             }
 
-            bool guardInWorld = Plugin.Instance == null || Plugin.Instance.CoopGuest == null || Plugin.Instance.CoopGuest.InWorld;
-            if (!t.ElevatorMoving)
+            // When the cabin will snap (full snapshot, large jump, or stopped), move it before the inside check and
+            // SetParent so both use the same cabin position and a snap never throws a newly parented guard out of the
+            // cabin. On the normal smooth path, check and parent at the current Y first so the guard rides this frame's step.
+            Vector3 p = elev.transform.position;
+            float diff = Mathf.Abs(t.ElevatorY - p.y);
+            bool snapCabin = full || !t.ElevatorMoving || diff > 2.5f;
+            if (snapCabin && diff > 1e-5f)
             {
-                guestSawElevatorMoving = false;
-                guestLatchedInside = false;
-            }
-            else if (!guestSawElevatorMoving)
-            {
-                guestSawElevatorMoving = true;
-                float departureCabinY = full ? t.ElevatorY : elev.transform.position.y;
-                guestLatchedInside = guardMode && guardInWorld && roamController.Ins != null
-                    && BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), departureCabinY);
+                p.y = t.ElevatorY;
+                elev.transform.position = p;
             }
 
-            // Start riding if the elevator is moving while the local guard stands inside the cabin.
+            // Start riding if the elevator is moving while an Alive local guard stands inside the cabin.
             // Do not gate on GuardControlBlocked() (e.g. PLAYER_STATE.BUSY in the panel close-up or paused) so the guard
             // is never left behind; GuardControlBlocked() still gates unlocking in EndGuestRide / TickPendingGuestUnlock.
-            if (guardMode && guardInWorld && t.ElevatorMoving && !guestRiding && roamController.Ins != null)
+            bool guardAlive = Plugin.Instance == null || Plugin.Instance.CoopGuest == null
+                || Plugin.Instance.CoopGuest.Life.Status == Core.Rules.GuardStatus.Alive;
+            if (guardMode && guardAlive && t.ElevatorMoving && !guestRiding && roamController.Ins != null)
             {
-                bool inside = guestLatchedInside
-                    || BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), elev.transform.position.y);
-                if (inside)
+                if (BuildingState.IsInsideElevator(V(roamController.Ins.transform.position), p.y))
                 {
                     guestRiding = true;
-                    guestLatchedInside = false;
                     pendingGuestUnlock = false;
-                    LeaveElevatorCloseUp();
                     roamController.Ins.transform.SetParent(elev.transform, true);
                     LockControl(roamController.Ins) = true;
                     PlaySnd(sndStart, 1f);
@@ -1609,13 +1599,12 @@ namespace WTTG2MP.Game.Mirror
             if (guestRiding && t.ElevatorMoving && roamController.Ins != null)
                 LockControl(roamController.Ins) = true;
 
-            // Cabin Y (smoothly track while moving; snap on full snapshot, large jump, or when stopped)
-            Vector3 p = elev.transform.position;
-            float diff = Mathf.Abs(t.ElevatorY - p.y);
-            float nextY = (full || !t.ElevatorMoving || diff > 2.5f)
-                ? t.ElevatorY
-                : Mathf.MoveTowards(p.y, t.ElevatorY, Mathf.Max(2.2f, diff * 12f) * Time.deltaTime);
-            if (Mathf.Abs(nextY - p.y) > 1e-5f) elev.transform.position = new Vector3(p.x, nextY, p.z);
+            // Smooth cabin step while moving (snaps were already applied above)
+            if (!snapCabin)
+            {
+                float nextY = Mathf.MoveTowards(p.y, t.ElevatorY, Mathf.Max(2.2f, diff * 12f) * Time.deltaTime);
+                if (Mathf.Abs(nextY - p.y) > 1e-5f) elev.transform.position = new Vector3(p.x, nextY, p.z);
+            }
             if (elevFloorRef != null && (full || lastGuestElevFloor != t.ElevatorFloor))
             {
                 if (elevFloorRef(eIns) != t.ElevatorFloor) elevFloorRef(eIns) = t.ElevatorFloor;
@@ -1694,7 +1683,7 @@ namespace WTTG2MP.Game.Mirror
 
         const string HiddenKeypadCode = "-----";
 
-        static void ApplyKeypad(BuildingState t)
+        static void ApplyKeypad(BuildingState t, bool reconcileOnly)
         {
             if (!t.KeypadOwned) return;
             if (!KeypadOwned() && kpBuy != null) kpBuy.Invoke(null, null);
@@ -1714,6 +1703,8 @@ namespace WTTG2MP.Game.Mirror
             }
             if (kpDoorLockedRef != null && kpDoorLockedRef(ins) != t.KeypadLocked && kpDevTrigger != null)
             {
+                if (reconcileOnly && t.KeypadLocked && LookUp.Doors != null && LookUp.Doors.MainDoor != null && WorldObjects.IsOpen(LookUp.Doors.MainDoor))
+                    return;
                 kpDevTrigger.Invoke(ins, new object[] { t.KeypadLocked });
                 if (t.KeypadLocked) ClearKeypadCombo();
             }
@@ -1745,10 +1736,19 @@ namespace WTTG2MP.Game.Mirror
         static void ApplySulphur(BuildingState t)
         {
             if (sulphurAmountRef == null) return;
-            if (sulphurAmountRef() == t.SulphurCount) return;
-            sulphurAmountRef() = t.SulphurCount;
+            bool amountChanged = sulphurAmountRef() != t.SulphurCount;
+            if (!amountChanged && lastSulphurVisualCount == t.SulphurCount) return;
+            if (amountChanged)
+            {
+                sulphurAmountRef() = t.SulphurCount;
+                lastSulphurVisualCount = -1;
+            }
             object pkg = SulphurPkgIns();
-            if (pkg != null && sulphurUpdate != null) sulphurUpdate.Invoke(pkg, null);
+            if (pkg != null && sulphurUpdate != null)
+            {
+                sulphurUpdate.Invoke(pkg, null);
+                lastSulphurVisualCount = t.SulphurCount;
+            }
         }
 
         static void ApplyRouter(BuildingState t)

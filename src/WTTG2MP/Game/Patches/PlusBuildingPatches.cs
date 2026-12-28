@@ -129,13 +129,19 @@ namespace WTTG2MP.Game.Patches
             return !BlockMirrorClick();
         }
 
+        const double RouterClickDebounce = 0.5;
+        static double lastRouterLeftAt = -100;
+        static double lastRouterRightAt = -100;
+
         /// <summary>RouterBehaviour.leftClickAction(): guard sends RouterToggle.</summary>
         public static bool RouterLeftPrefix()
         {
             if (IsGuardGuest())
             {
                 if (!HostSupportsBuildingSync()) return true;
-                Guard.Request(RemoteAction.RouterToggle, 0);
+                double now = MpSession.Now;
+                if (now - lastRouterLeftAt < RouterClickDebounce) return false;
+                if (Guard.Request(RemoteAction.RouterToggle, 0)) lastRouterLeftAt = now;
                 return false;
             }
             return !BlockMirrorClick();
@@ -147,7 +153,9 @@ namespace WTTG2MP.Game.Patches
             if (IsGuardGuest())
             {
                 if (!HostSupportsBuildingSync()) return true;
-                Guard.Request(RemoteAction.RouterRestart, 0);
+                double now = MpSession.Now;
+                if (now - lastRouterRightAt < RouterClickDebounce) return false;
+                if (Guard.Request(RemoteAction.RouterRestart, 0)) lastRouterRightAt = now;
                 return false;
             }
             return !BlockMirrorClick();
