@@ -34,6 +34,8 @@ namespace WTTG2MP.Core.Session
         public HostState State { get; private set; }
         public string GuestName { get; private set; }
         public string GuestModVersion { get; private set; }
+        /// <summary>Protocol minor of the current guest's Hello (0 before any guest joined).</summary>
+        public ushort GuestProtoMinor { get; private set; }
         /// <summary>True once the guest reported that its world is live (Ready), reset on every (re)join.</summary>
         public bool GuestReady { get; private set; }
         public GamePhase Phase { get; private set; }
@@ -284,6 +286,7 @@ namespace WTTG2MP.Core.Session
             guestConn = conn;
             GuestName = hello.PlayerName;
             GuestModVersion = hello.ModVersion;
+            GuestProtoMinor = hello.ProtoMinor;
             GuestReady = false;
             heartbeat.Reset(Clock());
             State = HostState.GuestConnected;

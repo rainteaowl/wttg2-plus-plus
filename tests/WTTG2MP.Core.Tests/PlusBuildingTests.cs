@@ -628,6 +628,20 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void Hacker_feed_reports_a_router_already_jammed_in_the_first_state()
+        {
+            var feed = new HackerFeed();
+            feed.OnBuilding(new BuildingState { RouterOwned = true, RouterJammed = true });
+            Assert.Single(feed.Lines);
+            Assert.True(feed.Lines[0].Alert);
+            Assert.Equal("The router is jammed!", feed.Lines[0].Text);
+
+            var quiet = new HackerFeed();
+            quiet.OnBuilding(new BuildingState { RouterOwned = true });
+            Assert.Empty(quiet.Lines);
+        }
+
+        [Fact]
         public void Hacker_feed_reports_initial_keypad_code_change_unlock_gear_and_resets()
         {
             // Initial state with KeypadOwned and a valid code announces the active code right away

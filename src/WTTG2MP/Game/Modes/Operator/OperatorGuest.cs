@@ -638,7 +638,7 @@ namespace WTTG2MP.Game.Modes.Operator
             MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
             if (s != null && s.Role == Role.Guest)
             {
-                if (s.Guest == null || s.Guest.Welcome == null || s.Guest.Welcome.Game == null || s.Guest.Welcome.HostProtoMinor < 17)
+                if (s.Guest == null || s.Guest.Welcome == null || s.Guest.Welcome.Game == null || s.Guest.Welcome.HostProtoMinor < ProtocolInfo.BuildingMinor)
                     return false;
                 return (s.Guest.Welcome.Game.Features & GameFeatures.Elevator) != 0;
             }
@@ -693,17 +693,18 @@ namespace WTTG2MP.Game.Modes.Operator
             elevatorCamFloor = -1;
             if (HasElevatorFeature())
             {
-                int existing = anchors.FindIndex(a => a != null && a.Name == CameraTable.ElevatorCameraName);
-                if (existing >= 0) elevatorCamIndex = existing;
-                else
-                {
-                    BuildingState b = Building;
-                    float y = b != null && b.ElevatorPresent ? b.ElevatorY : BuildingState.ElevatorFloorY(8);
-                    int fl = b != null && b.ElevatorPresent ? b.ElevatorFloor : 8;
-                    anchors.Add(CameraTable.ElevatorCamera(y, fl));
-                    elevatorCamIndex = anchors.Count - 1;
-                    elevatorCamFloor = fl;
-                }
+                // The cabin camera is always the generated one: a camera-file entry with its name would only follow the
+                // cabin's height at its own X/Z, so it is dropped (camera names must stay unique for anomaly reports).
+                int dropped = anchors.RemoveAll(a => a != null && a.Name == CameraTable.ElevatorCameraName);
+                if (dropped > 0)
+                    MpLog.Warn("camera file: ignored " + dropped + " camera(s) named '" + CameraTable.ElevatorCameraName
+                        + "', the name is reserved for the WTTG2+ elevator cabin camera");
+                BuildingState b = Building;
+                float y = b != null && b.ElevatorPresent ? b.ElevatorY : BuildingState.ElevatorFloorY(8);
+                int fl = b != null && b.ElevatorPresent ? b.ElevatorFloor : 8;
+                anchors.Add(CameraTable.ElevatorCamera(y, fl));
+                elevatorCamIndex = anchors.Count - 1;
+                elevatorCamFloor = fl;
             }
             int keep = board.Count == anchors.Count ? board.Selected : 0; // the solo test comes back to the camera it left
             board = new CameraBoard(anchors);

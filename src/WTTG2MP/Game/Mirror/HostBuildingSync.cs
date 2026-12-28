@@ -122,6 +122,7 @@ namespace WTTG2MP.Game.Mirror
         public void Flush(MpSession s)
         {
             if (!GameCompat.Plus || !wasLive || s == null || !s.SendsWorld || !s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
+            if (s.Host.GuestProtoMinor < ProtocolInfo.BuildingMinor) return; // a pre-1.17 guest would only drop the frames
             BuildingState toSend = state;
             if (s.Mode != ModeId.Guard)
             {

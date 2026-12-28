@@ -3164,8 +3164,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
   5-digit `Code`), apartment light switches killed by `ElectricLightManager` (5-bit mask), physical WTTG2+ apartment
   items (sulphur box count, router owned/active/channel/jammed, tarot deck owned/on table/cards pulled, hallway
   security camera, strong flashlight) and all five remote VPN slots (levels 1-3, home/placed/carried).
-  `BuildingStateSender` sends a full state on `Ready` (`NeedsFull`), sends immediately on any discrete change, and
-  rate-limits continuous elevator motion to 20 Hz. On the original game none of this runs or is sent.
+  `BuildingStateSender` sends a full state on `Ready` (`NeedsFull`), sends a discrete change at most every 50 ms
+  (`DiscreteInterval`; a pending full state is never held back), and rate-limits continuous elevator motion to 20 Hz. On the original game none of this runs or is sent.
 - **Elevator.** `PlusBuildingPatches.ElevatorButtonPrefix` replaces `CustomElevatorManager.ButtonPressed` in every
   active multiplayer mode (so host rides in Operator, Director, Guard and GhostTest, and both worlds in Versus, all run
   through `BuildingObjects.HostStartSafeLocalRide`), skipping the 1-in-100 random death ride (`plus-plan.md` section 9
@@ -3262,3 +3262,24 @@ every console, the Assistant, the director's summary and the rival panel read). 
   grace window separately (`KeypadManager.Locked && !doorLocked`, with `KeypadManager.Locked` audited in `HookTargets`
   and `BuildingState.KeypadProtected` combining both). `HostBuildingSync` blanks `KeypadCode` to `-1` for every
   non-Guard guest without changing the wire format.
+
+### R163. WTTG2+ P1 review decisions: guest protocol, lobby flag, VPN surfaces, cabin camera (28 Dec 2026)
+- **Building state only to guests that read it.** `HostSession.GuestProtoMinor` keeps the minor of the guest's
+  `Hello`, and `HostBuildingSync.Flush` sends no `BuildingState` to a guest below `ProtocolInfo.BuildingMinor` (1.17).
+  Such a guest dropped the frames anyway; the throttled 20 Hz elevator frames were wasted bandwidth.
+- **The lobby announces WTTG2+.** The host puts `plus` = `1` (`LobbyMetadata.KeyPlus`) on its Steam lobby, and the
+  guest's lobby check passes it to `RequiredGuestMinor`, so a WTTG2+ Guard lobby is refused before connecting on a
+  guest older than 1.17 instead of at the handshake. A lobby without the key reads as the original game. Guests that
+  predate the key keep their old check; the handshake still refuses them.
+- **Guard VPN placement must be on a sticky surface.** The game places a remote VPN only where its ray hits a
+  `StickySurface` collider. `BuildingObjects.HostPlaceVpn` refuses a `VpnPlace` (`UnknownTarget`) unless a collider
+  with `StickySurface` lies within 0.1 m of the requested point, so a modified guest cannot place one in mid-air or
+  through a wall within reach.
+- **The cabin camera name is reserved.** With `GameFeatures.Elevator`, `OperatorGuest` always appends the generated
+  `Elevator` camera and drops (with a warning) any camera-file entry of that name: such an entry would only follow the
+  cabin's height at its own X/Z, and camera names must stay unique for anomaly reports.
+- **No exceptions into the game's loops.** Elevator timer, tween and button-prefix callbacks in `BuildingObjects`
+  clean up and log instead of re-throwing (a throw inside `TimeSlinger` skips its cleanup and the other timers that
+  frame), and the per-frame `TickLocalRide` / `TickGuestPending` steps are wrapped one by one so a failure does not
+  skip the rest of `Plugin.Update`. `HostTargetPos` returns at once for a floor that is not an elevator floor and
+  rescans the call buttons at most once a second, so bad `ElevatorCall` floors cannot force a scene scan per request.

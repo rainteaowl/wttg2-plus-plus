@@ -168,7 +168,7 @@ namespace WTTG2MP.Game.Steam
             announcedDirector = Mode == ModeId.Director && dir != null ? dir.LobbyValue : "";
             Core.Versus.VersusSettings vs = Versus != null ? Versus() : null;
             announcedVersus = Mode == ModeId.Versus && vs != null ? vs.LobbyValue : "";
-            foreach (KeyValuePair<string, string> kv in LobbyMetadata.Make(Plugin.Version, GameBridge.GameBuildId, Mode, playerName(), a, announcedCheats, dir, vs))
+            foreach (KeyValuePair<string, string> kv in LobbyMetadata.Make(Plugin.Version, GameBridge.GameBuildId, Mode, playerName(), a, announcedCheats, dir, vs, GameCompat.Plus))
                 SteamMatchmaking.SetLobbyData(id, kv.Key, kv.Value);
             announced = a != null ? a.LobbyVariant + "|" + a.LobbyValue : "";
             SteamMatchmaking.SetLobbyJoinable(id, true);

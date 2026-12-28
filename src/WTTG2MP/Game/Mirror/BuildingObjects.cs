@@ -337,6 +337,8 @@ namespace WTTG2MP.Game.Mirror
             RestoreStrongFlashlight();
             for (int i = 0; i < aptSwitches.Length; i++) aptSwitches[i] = null;
             elevCallButtons.Clear();
+            elevCallScanAt = -100f;
+            tickErrors = 0;
             elevInsCached = null;
             elevInsFrame = -1;
             elevLight = null;
@@ -636,11 +638,13 @@ namespace WTTG2MP.Game.Mirror
                 LeaveElevatorCloseUp();
                 PlaySnd(sndStart, 1f);
             }
-            catch
+            catch (Exception e)
             {
+                // Runs inside the elevator button's Harmony prefix: log here instead of throwing into the game's handler.
                 ClearAbort(abort);
                 abort();
-                throw;
+                LogCallbackError("safe ride start", e);
+                return false;
             }
             GameManager.TimeSlinger.FireTimer(1.25f, () =>
             {
@@ -661,10 +665,10 @@ namespace WTTG2MP.Game.Mirror
                 {
                     elevStartSeq.Invoke(cur, new object[] { from, to });
                 }
-                catch
+                catch (Exception e)
                 {
                     ReleaseElevatorHook(hook, cur);
-                    throw;
+                    LogCallbackError("safe ride", e);
                 }
             });
             return true;
@@ -830,22 +834,29 @@ namespace WTTG2MP.Game.Mirror
                             {
                                 arrive();
                                 if (GameManager.TimeSlinger != null)
-                                    GameManager.TimeSlinger.FireTimer(0.8f, () => { if (gen == worldGen) finish(true); });
+                                    GameManager.TimeSlinger.FireTimer(0.8f, () =>
+                                    {
+                                        if (gen != worldGen) return;
+                                        try { finish(true); }
+                                        catch (Exception e) { LogCallbackError("guard ride arrival", e); }
+                                    });
                                 else finish(true);
                             }
-                            catch
+                            catch (Exception e)
                             {
-                                finish(false);
-                                throw;
+                                try { finish(false); }
+                                catch (Exception e2) { LogCallbackError("guard ride arrival cleanup", e2); }
+                                LogCallbackError("guard ride arrival", e);
                             }
                         });
                     }
-                    catch
+                    catch (Exception e)
                     {
+                        // Inside the game's timer: clean up and log, never throw into TimeSlinger.
                         ClearAbort(abort);
                         ReleaseElevatorHook(hook, ElevatorIns());
                         HostUnmannedMoving = false;
-                        throw;
+                        LogCallbackError("guard ride", e);
                     }
                 });
             }
@@ -857,6 +868,12 @@ namespace WTTG2MP.Game.Mirror
                 throw;
             }
             return Core.Rules.RequestVerdict.Ok();
+        }
+
+        /// <summary>Timer, tween and prefix callbacks log instead of throwing into the game's own loops.</summary>
+        static void LogCallbackError(string what, Exception e)
+        {
+            MpLog.Warn("elevator: " + what + " failed: " + e);
         }
 
         static GameObject ImpostorDoor(object ins, int floor)
@@ -917,6 +934,9 @@ namespace WTTG2MP.Game.Mirror
         /// Host (Guard mode): where the object a WTTG2+ guard request acts on stands, for the validator's reach check
         /// (the floor's call button, the keypad, the router). False when it is not found or the action has no fixed object.
         /// </summary>
+        const float ElevCallRescanInterval = 1f;
+        static float elevCallScanAt = -100f;
+
         public static bool HostTargetPos(Core.Rules.RemoteAction action, int light, out Vec3 pos)
         {
             pos = default(Vec3);
@@ -927,8 +947,12 @@ namespace WTTG2MP.Game.Mirror
             {
                 case Core.Rules.RemoteAction.ElevatorCall:
                     if (callType == null || callFloorRef == null) return false;
-                    if (!elevCallButtons.TryGetValue(light, out c) || c == null)
+                    // Checked before any rescan: a bad floor from a modified guest must not cost a full scene scan.
+                    if (!BuildingState.IsElevatorFloor(light)) return false;
+                    if ((!elevCallButtons.TryGetValue(light, out c) || c == null)
+                        && Time.realtimeSinceStartup - elevCallScanAt >= ElevCallRescanInterval)
                     {
+                        elevCallScanAt = Time.realtimeSinceStartup;
                         elevCallButtons.Clear();
                         foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(callType))
                         {
@@ -1081,10 +1105,24 @@ namespace WTTG2MP.Game.Mirror
             return vpn;
         }
 
+        const float StickyRadius = 0.1f;
+
+        static bool OnStickySurface(Vector3 p)
+        {
+            Collider[] hits = Physics.OverlapSphere(p, StickyRadius);
+            for (int i = 0; i < hits.Length; i++)
+                if (hits[i] != null && hits[i].GetComponent<StickySurface>() != null) return true;
+            return false;
+        }
+
         public static Core.Rules.RequestVerdict HostPlaceVpn(RemoteVPNObject vpn, Vec3 pos, Vec3 rot)
         {
             if (vpn == null) throw new InvalidOperationException("no carried VPN");
             Vector3 targetPos = U(pos);
+            // The game's own placement only puts a VPN where its ray hits a StickySurface collider: the validator only
+            // checks reach, so refuse a spot (from a modified guest) that is not on such a surface.
+            if (!OnStickySurface(targetPos))
+                return Core.Rules.RequestVerdict.No(Core.Rules.RequestReason.UnknownTarget, "not a surface a remote VPN sticks to");
             int key = targetPos.GetHashCode();
             RemoteVPNManager m = VpnManager;
             RemoteVPNManagerData d = m != null && vpnDataRef != null ? vpnDataRef(m) : null;
@@ -1160,13 +1198,20 @@ namespace WTTG2MP.Game.Mirror
         {
             if (!GameCompat.Plus) return;
             EnsureBound();
-            TickPendingLeaveCloseUp();
-            if (RawElevating() && roamController.Ins != null)
+            // Runs outside any try block of the caller: a failure here must not skip the rest of Plugin.Update.
+            try
             {
-                object eIns = ElevatorIns();
-                if (HostIsRidingElevator(eIns)) LockControl(roamController.Ins) = true;
+                TickPendingLeaveCloseUp();
+                if (RawElevating() && roamController.Ins != null)
+                {
+                    object eIns = ElevatorIns();
+                    if (HostIsRidingElevator(eIns)) LockControl(roamController.Ins) = true;
+                }
             }
+            catch (Exception e) { LogApplyError("local ride tick", e, ref tickErrors); }
         }
+
+        static int tickErrors;
 
         public static void Read(BuildingState s, bool hasGuardHead, Vec3 guardHead, RemoteVPNObject guardVpn)
         {
@@ -1272,7 +1317,8 @@ namespace WTTG2MP.Game.Mirror
             RemoteVPNObject hostCarried = CarriedVpn();
             if (vpns != null)
             {
-                for (int i = 0; i < vpns.Count && s.Vpns.Count < BuildingState.MaxVpns; i++)
+                // Capped by index, not count: the slot is the index and the guest rejects any slot >= MaxVpns.
+                for (int i = 0; i < vpns.Count && i < BuildingState.MaxVpns; i++)
                 {
                     RemoteVPNObject v = vpns[i];
                     if (v == null) continue;
@@ -1301,10 +1347,16 @@ namespace WTTG2MP.Game.Mirror
         {
             if (!GameCompat.Plus) return;
             EnsureBound();
-            TickPendingLeaveCloseUp();
-            TickPendingGuestUnlock(guestRiding);
-            if (pendingSecCam) TryInstallSecCam();
-            if (pendingRouterMove) TryMoveRouter();
+            // Each step calls game code through reflection outside the caller's try blocks; isolate them so one failure
+            // neither skips the others nor the rest of Plugin.Update.
+            try { TickPendingLeaveCloseUp(); }
+            catch (Exception e) { LogApplyError("close-up leave", e, ref tickErrors); }
+            try { TickPendingGuestUnlock(guestRiding); }
+            catch (Exception e) { LogApplyError("guest unlock", e, ref tickErrors); }
+            try { if (pendingSecCam) TryInstallSecCam(); }
+            catch (Exception e) { LogApplyError("seccam install", e, ref tickErrors); }
+            try { if (pendingRouterMove) TryMoveRouter(); }
+            catch (Exception e) { LogApplyError("router move", e, ref tickErrors); }
         }
 
         static void TickPendingGuestUnlock(bool guestRiding)

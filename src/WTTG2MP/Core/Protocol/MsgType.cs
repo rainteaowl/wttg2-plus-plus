@@ -179,6 +179,8 @@ namespace WTTG2MP.Core.Protocol
         /// Operator/Director guests skip unknown message 0x2C).
         /// </summary>
         public const ushort ProtoMinor = 17;
+        /// <summary>First protocol minor with WTTG2+ building sync (BuildingState, the guard's building requests).</summary>
+        public const ushort BuildingMinor = 17;
         public const int DefaultPort = 26950;
         /// <summary>Largest accepted frame payload; larger is a protocol error.</summary>
         public const int MaxFrameBytes = 1024 * 1024;
@@ -223,7 +225,7 @@ namespace WTTG2MP.Core.Protocol
         {
             ushort needed = RequiredGuestMinor(mode, anomalies);
             if (!plus) return needed;
-            ushort plusFloor = mode == ModeId.Guard ? (ushort)17 : (ushort)15;
+            ushort plusFloor = mode == ModeId.Guard ? BuildingMinor : (ushort)15;
             return (ushort)System.Math.Max((int)plusFloor, (int)needed);
         }
 

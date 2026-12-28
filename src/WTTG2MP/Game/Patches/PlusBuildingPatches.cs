@@ -25,7 +25,7 @@ namespace WTTG2MP.Game.Patches
         {
             Plugin pl = Plugin.Instance;
             MpSession s = pl != null ? pl.Session : null;
-            return s != null && s.Guest != null && s.Guest.Welcome != null && s.Guest.Welcome.HostProtoMinor >= 17;
+            return s != null && s.Guest != null && s.Guest.Welcome != null && s.Guest.Welcome.HostProtoMinor >= ProtocolInfo.BuildingMinor;
         }
 
         static bool IsMirrorGuest()

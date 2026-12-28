@@ -129,6 +129,8 @@ namespace WTTG2MP.Core.State
                 lastBuilding = n.Clone();
                 if (n.KeypadOwned && n.KeypadCode >= 0)
                     Add("Keypad active (code " + n.KeypadCode.ToString("D5", CultureInfo.InvariantCulture) + ")", false);
+                // a guard joining mid-jam is told, so the later "back online" line makes sense
+                if (n.RouterOwned && n.RouterJammed) Add("The router is jammed!", true);
                 return;
             }
             if (n.KeypadOwned && !o.KeypadOwned)

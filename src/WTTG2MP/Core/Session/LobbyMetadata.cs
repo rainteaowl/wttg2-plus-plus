@@ -47,6 +47,8 @@ namespace WTTG2MP.Core.Session
         public const string KeyDirector = "director";
         /// <summary>Mode D: the death rule ("loses", "knockout"; an invite shows it).</summary>
         public const string KeyVersus = "versus";
+        /// <summary>"1" when the host runs WTTG2+ (its modes may need a newer guest, ProtocolInfo.RequiredGuestMinor).</summary>
+        public const string KeyPlus = "plus";
 
         public static List<KeyValuePair<string, string>> Make(string modVersion, string gameBuildId, ModeId mode, string hostName)
         {
@@ -76,6 +78,13 @@ namespace WTTG2MP.Core.Session
         public static List<KeyValuePair<string, string>> Make(string modVersion, string gameBuildId, ModeId mode, string hostName, AnomalySettings anomalies, bool cheats,
             Director.DirectorSettings director, Versus.VersusSettings versus)
         {
+            return Make(modVersion, gameBuildId, mode, hostName, anomalies, cheats, director, versus, false);
+        }
+
+        /// <summary>The same, announcing whether the host runs WTTG2+ (Guard there needs a newer guest).</summary>
+        public static List<KeyValuePair<string, string>> Make(string modVersion, string gameBuildId, ModeId mode, string hostName, AnomalySettings anomalies, bool cheats,
+            Director.DirectorSettings director, Versus.VersusSettings versus, bool plus)
+        {
             var l = new List<KeyValuePair<string, string>>();
             l.Add(new KeyValuePair<string, string>(KeyMarker, MarkerValue));
             l.Add(new KeyValuePair<string, string>(KeyProto, ProtocolInfo.ProtoMajor.ToString(CultureInfo.InvariantCulture)));
@@ -90,7 +99,14 @@ namespace WTTG2MP.Core.Session
             l.Add(new KeyValuePair<string, string>(KeyCheats, CheatsValue(cheats)));
             l.Add(new KeyValuePair<string, string>(KeyDirector, mode == ModeId.Director ? (director ?? new Director.DirectorSettings()).LobbyValue : ""));
             l.Add(new KeyValuePair<string, string>(KeyVersus, mode == ModeId.Versus ? (versus ?? new Versus.VersusSettings()).LobbyValue : ""));
+            l.Add(new KeyValuePair<string, string>(KeyPlus, plus ? "1" : "0"));
             return l;
+        }
+
+        /// <summary>The host runs WTTG2+ (off for an older host without the key).</summary>
+        public static bool ReadPlus(Func<string, string> get)
+        {
+            return Value(get, KeyPlus) == "1";
         }
 
         public static string CheatsValue(bool cheats) { return cheats ? "1" : "0"; }
@@ -166,10 +182,11 @@ namespace WTTG2MP.Core.Session
                 r.Error = "the host runs mode " + ModeName(Value(get, KeyMode)) + ", you chose " + localMode;
                 return r;
             }
-            ushort needed = ProtocolInfo.RequiredGuestMinor(localMode, r.Anomalies.On);
+            bool plus = ReadPlus(get);
+            ushort needed = ProtocolInfo.RequiredGuestMinor(localMode, r.Anomalies.On, plus);
             if (localMinor < needed)
             {
-                r.Error = "the host runs " + ProtocolInfo.ModeName(localMode, r.Anomalies.On) + ", which needs protocol 1." + needed + " (you have 1." + localMinor
+                r.Error = "the host runs " + ProtocolInfo.ModeName(localMode, r.Anomalies.On) + (plus ? " on WTTG2+" : "") + ", which needs protocol 1." + needed + " (you have 1." + localMinor
                     + ", host mod " + Shown(hostMod) + "): update WTTG2MP";
                 return r;
             }
