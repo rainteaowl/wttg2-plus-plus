@@ -90,11 +90,11 @@ namespace WTTG2MP.Core.State
         public bool KeypadOwned;
         /// <summary>Physical keypad lock (KeypadManager.doorLocked): controls the guest keypad UI, guard typing and KeypadLock validation.</summary>
         public bool KeypadLocked;
-        /// <summary>True during WTTG2+'s 10 s post-code-change grace window (KeypadManager.Locked is true while doorLocked is false).</summary>
+        /// <summary>True during WTTG2+'s 10 s post-code-change grace window (KeypadManager.Locked is true while doorLocked is false). Informational on the guest (ApplyKeypad mirrors only KeypadLocked; WTTG2+ reads KeypadManager.Locked only in host-side enemy checks).</summary>
         public bool KeypadGrace;
         public int KeypadCode = -1;
 
-        /// <summary>Effective enemy protection (KeypadManager.Locked: physically locked or in its post-code-change grace window).</summary>
+        /// <summary>Effective host-side enemy protection (KeypadManager.Locked: physically locked or in its post-code-change grace window); informational on the guest.</summary>
         public bool KeypadProtected { get { return KeypadOwned && (KeypadLocked || KeypadGrace); } }
 
         // Apartment light switches killed by WTTG2+'s ElectricLightManager (bits 0..4 = lightSwitch01..05)
@@ -349,7 +349,7 @@ namespace WTTG2MP.Core.State
             }
         }
 
-        /// <summary>Reads a block written by <see cref="Write"/>; the format is append-only, so a newer format with the same prefix is accepted.</summary>
+        /// <summary>Reads a block written by <see cref="Write"/>; a newer <see cref="FormatVersion"/> that keeps the v1 layout (including the fixed per-VPN entry fields) and only appends top-level fields after the VPN list is accepted (trailing bytes are ignored by <see cref="Protocol.Codec.Decode"/>).</summary>
         public void Read(BinaryReader r)
         {
             byte ver = r.ReadByte();

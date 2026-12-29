@@ -87,6 +87,21 @@ namespace WTTG2MP.Core.Tests
             Assert.True(thirtyDecoded.KeypadProtected);
             Assert.Equal(-1, thirtyDecoded.KeypadCode);
             Assert.Contains("keypad grace (hidden)", thirtyDecoded.Summary());
+
+            // Newer FormatVersion keeping the v1 prefix (including fixed VPN entries) with appended trailing bytes is accepted
+            byte[] encoded = Codec.Encode(new BuildingStateMsg { Full = true, State = orig });
+            byte[] newer = new byte[encoded.Length + 4];
+            System.Array.Copy(encoded, newer, encoded.Length);
+            newer[2] = (byte)(BuildingState.FormatVersion + 1); // byte 0 = MsgType, byte 1 = Full, byte 2 = FormatVersion
+            newer[encoded.Length] = 0x11;
+            newer[encoded.Length + 1] = 0x22;
+            newer[encoded.Length + 2] = 0x33;
+            newer[encoded.Length + 3] = 0x44;
+            MsgType newerType;
+            var newerDecoded = (BuildingStateMsg)Codec.Decode(newer, out newerType);
+            Assert.Equal(MsgType.BuildingState, newerType);
+            Assert.True(newerDecoded.Full);
+            Assert.True(orig.SameAs(newerDecoded.State));
         }
 
         [Fact]
@@ -441,6 +456,10 @@ namespace WTTG2MP.Core.Tests
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, atHallway, 1, g, b).Accepted);
             Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 11111 }, obs, atHallway, 1, g, b).Reason);
             Assert.Equal(RequestReason.DoorOpen, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, ObsWithMainDoor(true), atHallway, 1, g, b).Reason);
+            // Light == -1 must never match an unset/blanked KeypadCode == -1
+            b.KeypadCode = -1;
+            Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = -1 }, obs, atHallway, 1, g, b).Reason);
+            b.KeypadCode = 54321;
             b.KeypadLocked = true;
             Assert.Equal(RequestReason.AlreadyDone, v.Validate(new RequestMsg { Action = RemoteAction.KeypadLock, Light = 54321 }, obs, atHallway, 1, g, b).Reason);
         }
@@ -453,7 +472,9 @@ namespace WTTG2MP.Core.Tests
             g.Sensors.Add(new GuardSensor { Slot = 0, Where = SensorWhere.Home });
             var b = new BuildingState { RouterOwned = true, RouterActive = false };
             b.Vpns.Add(new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Home, Pos = new Vec3(0.5f, 40f, 0f) });
+            b.Vpns.Add(new VpnInfo { Slot = 1, Level = 1, Where = VpnWhere.Home, Pos = new Vec3(0.5f, 40f, 0f) });
             b.Vpns.Add(new VpnInfo { Slot = 2, Level = 2, Where = VpnWhere.Hacker });
+            b.Vpns.Add(new VpnInfo { Slot = 3, Level = 2, Where = VpnWhere.Absent, Pos = new Vec3(0.5f, 40f, 0f) });
             MirrorObservation obs = ObsWithMainDoor(false);
             Vec3 pos = new Vec3(0f, 40f, 0f);
             RequestContext atPos = GuardCtxAt(pos, pos);
@@ -467,9 +488,10 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.RouterToggle }, obs, atPos, 1, g, b).Reason);
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.RouterRestart }, obs, atPos, 1, g, b).Reason);
 
-            // VPN take, place and return; cannot carry both a sensor and a VPN
+            // VPN take, place and return; cannot carry both a sensor and a VPN or two VPNs
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Accepted);
             Assert.Equal(RequestReason.Taken, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 2 }, obs, GuardCtx(pos), 1, g, b).Reason);
+            Assert.Equal(RequestReason.UnknownTarget, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 3 }, obs, GuardCtx(pos), 1, g, b).Reason);
 
             // Carrying a sensor refuses VpnTake
             g.Sensors[0] = new GuardSensor { Slot = 0, Where = SensorWhere.Guard };
@@ -477,6 +499,7 @@ namespace WTTG2MP.Core.Tests
             g.Sensors[0] = new GuardSensor { Slot = 0, Where = SensorWhere.Home };
 
             b.Vpns[0] = new VpnInfo { Slot = 0, Level = 1, Where = VpnWhere.Guard };
+            Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.VpnTake, Light = 1 }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.Equal(RequestReason.Busy, v.Validate(new RequestMsg { Action = RemoteAction.SensorTake, Light = 0 }, obs, GuardCtx(pos), 1, g, b).Reason);
             Assert.True(v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(1f, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Accepted);
             Assert.Equal(RequestReason.Failed, v.Validate(new RequestMsg { Action = RemoteAction.VpnPlace, Light = 0, Pos = new Vec3(float.NaN, 40f, 0f) }, obs, GuardCtx(pos), 1, g, b).Reason);

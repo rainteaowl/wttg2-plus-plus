@@ -3264,7 +3264,9 @@ every console, the Assistant, the director's summary and the rival panel read). 
   (`KeypadManager.doorLocked`) so the guest keypad UI, guard typing, `KeypadLock` validation and `HackerFeed` unlock
   cues stay live during WTTG2+'s 10 s post-code-change grace window, while `BuildingState.KeypadGrace` carries that
   grace window separately (`KeypadManager.Locked && !doorLocked`, with `KeypadManager.Locked` audited in `HookTargets`
-  and `BuildingState.KeypadProtected` combining both). `HostBuildingSync` blanks `KeypadCode` to `-1` for every
+  and `BuildingState.KeypadProtected` combining both). On the guest, `KeypadGrace` / `KeypadProtected` are
+  informational only (`ApplyKeypad` applies only `KeypadLocked`/`doorLocked`, because WTTG2+ only reads
+  `KeypadManager.Locked` in host-side enemy checks). `HostBuildingSync` blanks `KeypadCode` to `-1` for every
   non-Guard guest without changing the wire format.
 
 ### R163. WTTG2+ P1 review decisions: guest protocol, lobby flag, VPN surfaces, cabin camera (28 Dec 2026)
