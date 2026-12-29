@@ -291,6 +291,85 @@ namespace WTTG2MP.Core.State
             return list;
         }
 
+        /// <summary>Width reserved on the west edge of the map for WTTG2+'s moving elevator car indicator (14 px + 2 px gap).</summary>
+        public const float ElevatorShaftStrip = 16f;
+
+        /// <summary>
+        /// Keeps static camera icons (such as "Hall 8 (elevator end)") clear of WTTG2+'s moving elevator indicator on the
+        /// west shaft, re-solving each vertical component inside the narrowed map width so icons never overlap or stack
+        /// against the right edge (shrinking the step on crowded rows). Unused on the original game.
+        /// </summary>
+        public void ReserveWestShaft(List<MapCameraIcon> icons, float shaftWidth = ElevatorShaftStrip)
+        {
+            if (icons == null || icons.Count == 0 || !IsFinite(shaftWidth) || shaftWidth <= 0f) return;
+            float half = IconFootprint * 0.5f;
+            float left = LabelWidth + shaftWidth + half;
+            float right = Width - half;
+            if (right < left)
+            {
+                float mid = Math.Max(LabelWidth + shaftWidth, (LabelWidth + shaftWidth + Width) * 0.5f);
+                left = right = mid;
+            }
+            int n = icons.Count;
+            var rawU = new float[n];
+            var rawV = new float[n];
+            var byV = new List<int>(n);
+            for (int i = 0; i < n; i++)
+            {
+                if (!IsFinite(icons[i].U) || !IsFinite(icons[i].V)) continue;
+                rawU[i] = icons[i].U;
+                rawV[i] = icons[i].V;
+                byV.Add(i);
+            }
+            if (byV.Count == 0) return;
+            byV.Sort((a, b) =>
+            {
+                int c = rawV[a].CompareTo(rawV[b]);
+                return c != 0 ? c : CompareByU(icons, rawU, a, b);
+            });
+            int start = 0;
+            while (start < byV.Count)
+            {
+                int end = start + 1;
+                while (end < byV.Count && rawV[byV[end]] - rawV[byV[end - 1]] < IconFootprint) end++;
+                int count = end - start;
+                if (count == 1)
+                {
+                    int solo = byV[start];
+                    MapCameraIcon only = icons[solo];
+                    only.U = Math.Max(left, Math.Min(right, only.U));
+                    icons[solo] = only;
+                }
+                else
+                {
+                    var run = byV.GetRange(start, count);
+                    var localU = new float[count];
+                    var localV = new float[count];
+                    var order = new List<int>(count);
+                    for (int k = 0; k < count; k++)
+                    {
+                        int id = run[k];
+                        localU[k] = rawU[id];
+                        localV[k] = rawV[id];
+                        order.Add(k);
+                    }
+                    order.Sort((a, b) => CompareByU(icons, rawU, run[a], run[b]));
+                    var noArea = new bool[count];
+                    float[] solved;
+                    double unusedCost;
+                    int unusedRelaxed;
+                    SolveRun(order, localU, localV, null, null, noArea, left, right, out solved, out unusedCost, out unusedRelaxed);
+                    for (int k = 0; k < count; k++)
+                    {
+                        MapCameraIcon ic = icons[run[k]];
+                        ic.U = solved[k];
+                        icons[run[k]] = ic;
+                    }
+                }
+                start = end;
+            }
+        }
+
         /// <summary>
         /// Keeps camera icons from covering each other (R149). Several cameras of one floor share a lane (the
         /// apartment's rooms, the lobby) or a corridor camera meets a stairwell one, so their icons would land on the

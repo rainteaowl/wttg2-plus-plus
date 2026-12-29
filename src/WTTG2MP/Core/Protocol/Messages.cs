@@ -83,6 +83,8 @@ namespace WTTG2MP.Core.Protocol
         public DateEvents? Events;
         /// <summary>What the host's game can do (protocol 1.15; null from an older host).</summary>
         public GameCapabilities Game;
+        /// <summary>The host's protocol minor (protocol 1.17, appended after <see cref="Game"/>; 0 from an older host).</summary>
+        public ushort HostProtoMinor = ProtocolInfo.ProtoMinor;
 
         public MsgType Type { get { return MsgType.Welcome; } }
 
@@ -104,6 +106,7 @@ namespace WTTG2MP.Core.Protocol
             w.Write((byte)Difficulty);
             w.Write((byte)(Events ?? DateEvents.None));
             (Game ?? new GameCapabilities()).Write(w);
+            w.Write(HostProtoMinor);
         }
 
         public void Read(BinaryReader r)
@@ -120,6 +123,7 @@ namespace WTTG2MP.Core.Protocol
             Difficulty = LeetMode ? GameDifficulty.Leet : GameDifficulty.Normal;
             Events = null;
             Game = null;
+            HostProtoMinor = 0;
             Anomalies = null;
             if (r.BaseStream.Position >= r.BaseStream.Length) return; // a protocol 1.4 host
             Anomalies = new AnomalySettings();
@@ -137,6 +141,8 @@ namespace WTTG2MP.Core.Protocol
             Difficulty = Difficulties.Read(r);
             Events = (DateEvents)r.ReadByte();
             Game = GameCapabilities.Read(r);
+            if (r.BaseStream.Position >= r.BaseStream.Length) return; // a protocol 1.16 host
+            HostProtoMinor = r.ReadUInt16();
         }
     }
 

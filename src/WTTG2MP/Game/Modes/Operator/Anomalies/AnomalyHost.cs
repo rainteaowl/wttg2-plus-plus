@@ -30,6 +30,10 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
         readonly AnomalyWorld world = new AnomalyWorld();
         readonly RateGate dangerGate = new RateGate(4f);
         readonly Dictionary<string, DoorTrigger> doorOf = new Dictionary<string, DoorTrigger>();
+        readonly Dictionary<string, GameObject> targetOf = new Dictionary<string, GameObject>();
+        /// <summary>When a target's object was last not found; looked up again after <see cref="MissingRetry"/> seconds.</summary>
+        readonly Dictionary<string, float> targetMissingAt = new Dictionary<string, float>();
+        const float MissingRetry = 5f;
         readonly Dictionary<int, string> switchArea = new Dictionary<int, string>();
         readonly HashSet<string> blocked = new HashSet<string>();
         /// <summary>The run's time: stands still while the host is paused or the operator cannot see (review M-1).</summary>
@@ -158,6 +162,8 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             lastMeter = -1f;
             cueStage = DangerStage.Calm;
             doorOf.Clear();
+            targetOf.Clear();
+            targetMissingAt.Clear();
             switchArea.Clear();
             Escalation.Reset();
             if (st == null || !st.On) return;
@@ -171,6 +177,8 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             if (run != null && !scored) Score(s, reason);
             run = null;
             consoleOn = false;
+            targetOf.Clear();
+            targetMissingAt.Clear();
         }
 
         /// <summary>The run's end: what is still active is missed; both see the card (switch 3).</summary>
@@ -214,6 +222,57 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             if (Time.realtimeSinceStartup - blockedAt > 0.5f) ReadBlocked();
             world.FigureBlocked = area => blocked.Contains(area);
             world.DoorClosed = DoorClosed;
+            // WTTG2+ only (R161): its events and elevator disable scene props; the original game keeps its old behaviour.
+            world.TargetActive = GameCompat.Plus ? (Func<string, bool>)TargetActive : null;
+        }
+
+        static readonly string[] ElevatorHallwayRoots =
+        {
+            "WTTG2_AB_mainHall",
+            "WTTG2_AB_EmptyFloor1",
+            "WTTG2_AB_EmptyFloor2",
+            "WTTG2_AB_EmptyFloor3",
+            "WTTG2_AB_EmptyFloor4",
+            "WTTG2_AB_lobbyHallWay",
+        };
+
+        /// <summary>True when <paramref name="t"/> is inactive only because WTTG2+ hid one of the six hallway roots during an elevator ride.</summary>
+        static bool HiddenByElevator(Transform t)
+        {
+            bool sawHallway = false;
+            for (Transform p = t; p != null; p = p.parent)
+            {
+                if (p.gameObject.activeSelf) continue;
+                if (Array.IndexOf(ElevatorHallwayRoots, p.name) >= 0) sawHallway = true;
+                else return false;
+            }
+            return sawHallway;
+        }
+
+        /// <summary>False when a prop/door/lamp target's scene object was disabled (e.g. WTTG2+ Christmas event disables coffeeTable).</summary>
+        bool TargetActive(string key)
+        {
+            GameObject go;
+            if (!targetOf.TryGetValue(key, out go) || go == null)
+            {
+                float now = Time.realtimeSinceStartup;
+                float missingAt;
+                bool retrying = targetMissingAt.TryGetValue(key, out missingAt);
+                if (retrying && now - missingAt < MissingRetry) return false;
+                AnomalyTarget t = catalog != null ? catalog.Get(key) : null;
+                if (t == null || string.IsNullOrEmpty(t.Path)) return true;
+                go = retrying ? PropResolver.FindLive(t.Path) : PropResolver.Find(t.Path);
+                if (go == null)
+                {
+                    targetOf.Remove(key);
+                    targetMissingAt[key] = now;
+                    return false;
+                }
+                targetOf[key] = go;
+                targetMissingAt.Remove(key);
+            }
+            if (go.activeInHierarchy) return true;
+            return GameCompat.Plus && BuildingObjects.HostIsRidingElevator() && HiddenByElevator(go.transform);
         }
 
         void MapSwitches(HostWorldSync sync)

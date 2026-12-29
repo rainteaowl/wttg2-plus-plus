@@ -361,8 +361,20 @@ namespace WTTG2MP.Game
         public static void DismissTitleMenu()
         {
             Type t = Plus ? PlusMenuType : typeof(TitleMainMenuHook);
-            var menu = AccessTools.Field(t, "Ins").GetValue(null) as UnityEngine.Object;
-            if (menu != null) AccessTools.Method(t, Plus ? "DismissMenu" : "Dismiss").Invoke(menu, null);
+            FieldInfo f = t != null ? AccessTools.Field(t, "Ins") : null;
+            var menu = f != null ? f.GetValue(null) as UnityEngine.Object : null;
+            MethodInfo m = menu != null ? AccessTools.Method(t, Plus ? "DismissMenu" : "Dismiss") : null;
+            if (m != null) m.Invoke(menu, null);
+        }
+
+        /// <summary>
+        /// Smoke: the original title menu's instance, for its Continue handler (WTTG2+ has no TitleMainMenuHook.Ins, so the
+        /// reference must not be compiled in; null there or when the menu is gone).
+        /// </summary>
+        public static object OriginalTitleMenu()
+        {
+            FieldInfo f = AccessTools.Field(typeof(TitleMainMenuHook), "Ins");
+            return f != null ? f.GetValue(null) : null;
         }
 
         // ---- lookup (null when missing: the hook audit reports it) ----

@@ -144,7 +144,7 @@ namespace WTTG2MP.Game.Smoke
 
             CameraBoard board = op.Board;
             long cap = Math.Max(1, plugin.Cfg.FeedMemoryMB.Value) * 1024L * 1024L;
-            report.Add("building_cameras_loaded", board.Count == CameraTable.Defaults().Count && board.PageCount == 4,
+            report.Add("building_cameras_loaded", board.Count == CameraTable.Defaults().Count + (op.ElevatorCameraIndex >= 0 ? 1 : 0) && board.PageCount == 4,
                 board.Count + " cameras on " + board.PageCount + " pages (" + board.PageName(0) + " " + board.PageCameras(0).Count + ", " + board.PageName(1) + " "
                 + board.PageCameras(1).Count + ", " + board.PageName(2) + " " + board.PageCameras(2).Count + ", " + board.PageName(3) + " " + board.PageCameras(3).Count + ")");
             report.Add("thumbnail_memory_under_the_cap", op.Feeds.TextureBytes <= cap, op.Feeds.ThumbWidth + "x" + op.Feeds.ThumbHeight + " x " + AnchorFile.PageSize

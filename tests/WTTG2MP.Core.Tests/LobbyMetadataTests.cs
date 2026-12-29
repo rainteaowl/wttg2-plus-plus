@@ -142,5 +142,25 @@ namespace WTTG2MP.Core.Tests
             d[LobbyMetadata.KeyMode] = "x";
             Assert.False(LobbyMetadata.TryReadMode(k => d.ContainsKey(k) ? d[k] : "", out m));
         }
+
+        [Fact]
+        public void Wttg2plus_guard_lobby_needs_the_building_protocol()
+        {
+            var d = new Dictionary<string, string>();
+            foreach (KeyValuePair<string, string> kv in LobbyMetadata.Make("0.2.0", Build, ModeId.Guard, "Host", null, false, null, null, true)) d[kv.Key] = kv.Value;
+            System.Func<string, string> get = k => d.ContainsKey(k) ? d[k] : "";
+            Assert.True(LobbyMetadata.ReadPlus(get));
+            LobbyCheck old = LobbyMetadata.Check(get, "0.2.0", Build, ModeId.Guard, 16);
+            Assert.False(old.Ok);
+            Assert.Contains("on WTTG2+", old.Error);
+            Assert.Contains("1.17", old.Error);
+            Assert.True(LobbyMetadata.Check(get, "0.2.0", Build, ModeId.Guard, ProtocolInfo.BuildingMinor).Ok);
+
+            // the original game's Guard lobby (or an older host without the key) keeps the old floor
+            d[LobbyMetadata.KeyPlus] = "0";
+            Assert.True(LobbyMetadata.Check(get, "0.2.0", Build, ModeId.Guard, 16).Ok);
+            d.Remove(LobbyMetadata.KeyPlus);
+            Assert.False(LobbyMetadata.ReadPlus(get));
+        }
     }
 }

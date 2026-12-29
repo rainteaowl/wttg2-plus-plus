@@ -4,6 +4,7 @@ using UnityEngine;
 using WTTG2MP.Core.Interp;
 using WTTG2MP.Core.Protocol;
 using WTTG2MP.Core.Rules;
+using WTTG2MP.Core.Session;
 using WTTG2MP.Core.State;
 using WTTG2MP.Game.Avatar;
 using WTTG2MP.Game.Mirror;
@@ -31,8 +32,11 @@ namespace WTTG2MP.Game.Modes.Guard
         readonly List<ShippedProductObject> scratch = new List<ShippedProductObject>();
         readonly HostToasts toasts;
         readonly GhostManager ghosts;
+        HostSession sendHost;
+        Func<IMessage, bool> sendToHost;
         uint nextBoxId = 1;
         MotionSensorObject guardSensor;
+        RemoteVPNObject guardVpn;
         bool guardMarker;
         bool wasLive;
         int readErrors;
@@ -45,6 +49,7 @@ namespace WTTG2MP.Game.Modes.Guard
         public int StatesSent { get { return sender.Sent; } }
         public bool GuardHasMarker { get { return guardMarker; } }
         public int GuardSensorSlot { get { return GuardObjects.SlotOf(guardSensor); } }
+        public RemoteVPNObject GuardVpn { get { return guardVpn; } }
 
         /// <summary>Mode A is hosted and the world is live (the door auto-close then also measures the guard).</summary>
         public static bool Active { get; private set; }
@@ -110,6 +115,11 @@ namespace WTTG2MP.Game.Modes.Guard
                     GuardObjects.SendHome(guardSensor);
                     MpLog.Info("guard: the sensor the guard carried is back on its shelf spot (" + why + ")");
                 }
+                if (guardVpn != null)
+                {
+                    BuildingObjects.SendVpnHome(guardVpn);
+                    MpLog.Info("guard: the remote VPN the guard carried is back on its shelf spot (" + why + ")");
+                }
                 if (guardMarker && GuardObjects.MarkerObject() != null && !GuardObjects.MarkerShown())
                 {
                     DollMakerManager dm = GuardObjects.DollMaker;
@@ -123,6 +133,7 @@ namespace WTTG2MP.Game.Modes.Guard
                 MpLog.Warn("guard: could not put back what the guard carried: " + e.Message);
             }
             guardSensor = null;
+            guardVpn = null;
             guardMarker = false;
         }
 
@@ -135,12 +146,16 @@ namespace WTTG2MP.Game.Modes.Guard
             {
                 if (wasLive)
                 {
+                    ReturnCarried("guard session ended");
                     wasLive = false;
                     sender.Reset();
                     validator.Reset();
                     boxIds.Clear();
                     guardSensor = null;
+                    guardVpn = null;
                     guardMarker = false;
+                    sendHost = null;
+                    sendToHost = null;
                 }
                 while (inbox.Count > 0)
                 {
@@ -152,12 +167,28 @@ namespace WTTG2MP.Game.Modes.Guard
             wasLive = true;
             // Requests first, then the state: the state that goes out right after a result already shows it.
             if (!Read()) return;
+            bool answered = false;
             while (inbox.Count > 0)
             {
                 Answer(s, sync, inbox.Dequeue());
+                answered = true;
                 Read();
+                if (GameCompat.Plus && Plugin.Instance.BuildingHost != null)
+                    Plugin.Instance.BuildingHost.Refresh(ghosts, guardVpn);
             }
-            if (s.Host.HasGuest && s.Host.GuestReady) sender.Update(state, m => s.Host.Send(m));
+            if (answered && GameCompat.Plus && Plugin.Instance.BuildingHost != null)
+                Plugin.Instance.BuildingHost.Flush(s);
+            if (s.Host.HasGuest && s.Host.GuestReady) sender.Update(state, SendDelegate(s.Host));
+        }
+
+        Func<IMessage, bool> SendDelegate(HostSession host)
+        {
+            if (!ReferenceEquals(sendHost, host))
+            {
+                sendHost = host;
+                sendToHost = host != null ? (Func<IMessage, bool>)host.Send : null;
+            }
+            return sendToHost;
         }
 
         bool Read()
@@ -211,6 +242,23 @@ namespace WTTG2MP.Game.Modes.Guard
 
             if (guardMarker && GuardObjects.MarkerShown()) guardMarker = false; // the hacker placed it meanwhile
             GuardObjects.ReadMarker(state, guardMarker);
+            if (guardVpn != null)
+            {
+                List<RemoteVPNObject> vpns = BuildingObjects.OwnedVpns();
+                if (vpns == null || !vpns.Contains(guardVpn)) guardVpn = null;
+            }
+        }
+
+        /// <summary>The live game state refused an action the validator's snapshot allowed (it changed in between).</summary>
+        sealed class Refused : Exception
+        {
+            public readonly RequestVerdict Verdict;
+            public Refused(RequestVerdict v) : base(v.Detail) { Verdict = v; }
+        }
+
+        static void Refuse(RequestVerdict v)
+        {
+            if (!v.Accepted) throw new Refused(v);
         }
 
         uint IdOf(ShippedProductObject box)
@@ -231,14 +279,21 @@ namespace WTTG2MP.Game.Modes.Guard
             Vec3 head;
             bool hasHead = ghosts.TryPeerHead(out head);
             var ctx = new RequestContext { Live = true, GuardMode = true, BeingHacked = StateManager.BeingHacked, HasGuardHead = hasHead, GuardHead = head, LocationCount = LocationCount };
+            ctx.HasTargetPos = BuildingObjects.HostTargetPos(r.Action, r.Light, hasHead, head, out ctx.TargetPos);
+            BuildingState building = GameCompat.Plus && Plugin.Instance.BuildingHost != null && Plugin.Instance.BuildingHost.HasWorld
+                ? Plugin.Instance.BuildingHost.Current : null;
             RequestReason coopNo = Coop != null ? Coop.Refuse(r) : RequestReason.Ok;
-            RequestVerdict v = coopNo != RequestReason.Ok ? RequestVerdict.No(coopNo, null) : validator.Validate(r, sync.Observation, ctx, now, state);
+            RequestVerdict v = coopNo != RequestReason.Ok ? RequestVerdict.No(coopNo, null) : validator.Validate(r, sync.Observation, ctx, now, state, building);
             string what = Describe(r);
             if (v.Accepted)
             {
                 try
                 {
                     Apply(r, sync);
+                }
+                catch (Refused e)
+                {
+                    v = e.Verdict;
                 }
                 catch (Exception e)
                 {
@@ -250,6 +305,7 @@ namespace WTTG2MP.Game.Modes.Guard
             LastReason = v.Reason;
             if (v.Accepted)
             {
+                validator.Commit(r.Action, now);
                 Applied++;
                 MpLog.Info("guard request #" + r.Id + " applied: " + what);
                 if (r.Action == RemoteAction.DoorUse && Coop != null) Coop.OnGuardOpened(r.Target);
@@ -276,6 +332,15 @@ namespace WTTG2MP.Game.Modes.Guard
                     return RequestValidator.ActionText(r.Action) + " (slot " + r.Light + ")";
                 case RemoteAction.SensorPlace: return "place motion sensor " + r.Light + " at " + r.Pos;
                 case RemoteAction.MarkerPlace: return "place the marker at unit " + r.Light;
+                case RemoteAction.ElevatorCall: return "call the elevator to floor " + r.Light;
+                case RemoteAction.ElevatorRide: return "ride the elevator to floor " + r.Light;
+                case RemoteAction.KeypadLock: return "lock the keypad";
+                case RemoteAction.RouterToggle: return "switch the router";
+                case RemoteAction.RouterRestart: return "restart the router";
+                case RemoteAction.VpnTake:
+                case RemoteAction.VpnReturn:
+                    return RequestValidator.ActionText(r.Action) + " (slot " + r.Light + ")";
+                case RemoteAction.VpnPlace: return "place remote VPN " + r.Light + " at " + r.Pos;
                 default: return RequestValidator.ActionText(r.Action);
             }
         }
@@ -337,6 +402,44 @@ namespace WTTG2MP.Game.Modes.Guard
                     toasts.ShowCue((Plugin.Instance.Session.PeerName ?? "The guard") + " placed the marker at unit " + r.Light);
                     break;
                 }
+                case RemoteAction.ElevatorCall:
+                    Refuse(BuildingObjects.HostCallElevator(r.Light));
+                    break;
+                case RemoteAction.ElevatorRide:
+                    Refuse(BuildingObjects.HostGuardRideElevator(r.Light));
+                    break;
+                case RemoteAction.KeypadLock:
+                    Refuse(BuildingObjects.HostLockKeypad());
+                    toasts.ShowCue((Plugin.Instance.Session.PeerName ?? "The guard") + " locked the keypad");
+                    break;
+                case RemoteAction.RouterToggle:
+                    BuildingObjects.HostRouterToggle();
+                    break;
+                case RemoteAction.RouterRestart:
+                    BuildingObjects.HostRouterRestart();
+                    toasts.ShowCue((Plugin.Instance.Session.PeerName ?? "The guard") + " restarted the router");
+                    break;
+                case RemoteAction.VpnTake:
+                {
+                    if (guardSensor != null)
+                        Refuse(RequestVerdict.No(RequestReason.Busy, "you already carry one"));
+                    RemoteVPNObject taken;
+                    Refuse(BuildingObjects.HostTakeVpn(r.Light, guardVpn, out taken));
+                    guardVpn = taken;
+                    break;
+                }
+                case RemoteAction.VpnPlace:
+                    if (guardVpn == null || BuildingObjects.VpnSlotOf(guardVpn) != r.Light)
+                        throw new InvalidOperationException("guard does not carry remote VPN " + r.Light);
+                    Refuse(BuildingObjects.HostPlaceVpn(guardVpn, r.Pos, r.Rot));
+                    guardVpn = null;
+                    break;
+                case RemoteAction.VpnReturn:
+                    if (guardVpn == null || BuildingObjects.VpnSlotOf(guardVpn) != r.Light)
+                        throw new InvalidOperationException("guard does not carry remote VPN " + r.Light);
+                    BuildingObjects.SendVpnHome(guardVpn);
+                    guardVpn = null;
+                    break;
                 default:
                     throw new InvalidOperationException("not a guard action: " + r.Action);
             }

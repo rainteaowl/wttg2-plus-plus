@@ -34,6 +34,8 @@ namespace WTTG2MP.Core.Session
         public HostState State { get; private set; }
         public string GuestName { get; private set; }
         public string GuestModVersion { get; private set; }
+        /// <summary>Protocol minor of the current guest's Hello (0 before any guest joined).</summary>
+        public ushort GuestProtoMinor { get; private set; }
         /// <summary>True once the guest reported that its world is live (Ready), reset on every (re)join.</summary>
         public bool GuestReady { get; private set; }
         public GamePhase Phase { get; private set; }
@@ -90,6 +92,7 @@ namespace WTTG2MP.Core.Session
             Transport.Close();
             State = HostState.Stopped;
             GuestReady = false;
+            GuestProtoMinor = 0;
             Info("host stopped: " + reason);
         }
 
@@ -192,6 +195,7 @@ namespace WTTG2MP.Core.Session
             {
                 slot.Clear();
                 State = HostState.Listening;
+                GuestProtoMinor = 0;
                 Info("resume window expired; guest slot freed");
                 if (GuestLeft != null) GuestLeft("did not reconnect within " + slot.Window + " s");
             }
@@ -284,6 +288,7 @@ namespace WTTG2MP.Core.Session
             guestConn = conn;
             GuestName = hello.PlayerName;
             GuestModVersion = hello.ModVersion;
+            GuestProtoMinor = hello.ProtoMinor;
             GuestReady = false;
             heartbeat.Reset(Clock());
             State = HostState.GuestConnected;
@@ -309,6 +314,7 @@ namespace WTTG2MP.Core.Session
                 Difficulty = Difficulty,
                 Events = Events,
                 Game = Config.Game != null ? Config.Game.Clone() : new GameCapabilities(),
+                HostProtoMinor = ProtocolInfo.ProtoMinor,
             });
             // The phase in Welcome has no pause flag; follow up when paused.
             if (Paused) SendTo(conn, PhaseMessage());
@@ -337,6 +343,7 @@ namespace WTTG2MP.Core.Session
                     slot.Clear();
                     State = HostState.Listening;
                     GuestReady = false;
+                    GuestProtoMinor = 0;
                     Transport.Disconnect(conn, "guest left");
                     Info("guest left: " + reason);
                     if (GuestLeft != null) GuestLeft(reason);

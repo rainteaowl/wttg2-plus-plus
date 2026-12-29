@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace WTTG2MP.Game.Modes.Operator
 {
@@ -24,7 +25,20 @@ namespace WTTG2MP.Game.Modes.Operator
         /// <summary>The heights below the camera that stand for the hacker's eyes and body.</summary>
         static readonly float[] Below = { 0f, 1f, 2f };
 
+        static int sceneGen;
+        static bool sceneHooked;
+
+        static void EnsureSceneHook()
+        {
+            if (sceneHooked) return;
+            sceneHooked = true;
+            SceneManager.sceneLoaded += (s, m) => sceneGen++;
+            SceneManager.sceneUnloaded += s => sceneGen++;
+        }
+
         readonly List<DistanceLOD> forced = new List<DistanceLOD>();
+        DistanceLOD[] cached;
+        int cachedGen = -1;
         Vector3 at;
         bool standing;
 
@@ -77,17 +91,60 @@ namespace WTTG2MP.Game.Modes.Operator
         /// <summary>The big view stands at <paramref name="p"/>: the groups of that spot on, the others back to the game.</summary>
         public void StandAt(Vector3 p)
         {
+            if (GameCompat.Plus)
+            {
+                EnsureSceneHook();
+                if (cached != null && cachedGen != sceneGen)
+                {
+                    cached = null;
+                    standing = false;
+                }
+            }
             if (standing && p == at) return;
             Release();
             standing = true;
             at = p;
-            foreach (DistanceLOD lod in Object.FindObjectsOfType<DistanceLOD>())
-                if (!lod.OverwriteCulling && Shows(lod, p))
+            DistanceLOD[] lods;
+            if (GameCompat.Plus)
+            {
+                if (cached == null)
+                {
+                    cached = FindSceneLods();
+                    cachedGen = sceneGen;
+                }
+                lods = cached;
+            }
+            else
+            {
+                lods = Object.FindObjectsOfType<DistanceLOD>();
+            }
+            for (int i = 0; i < lods.Length; i++)
+            {
+                DistanceLOD lod = lods[i];
+                if (lod != null && !lod.OverwriteCulling && Shows(lod, p))
                 {
                     lod.OverwriteCulling = true;
                     forced.Add(lod);
                 }
+            }
         }
+
+        /// <summary>Includes LODs under currently inactive roots (e.g. hallway roots hidden mid-elevator-ride on WTTG2+).</summary>
+        static DistanceLOD[] FindSceneLods()
+        {
+            DistanceLOD[] all = Resources.FindObjectsOfTypeAll<DistanceLOD>();
+            var list = new List<DistanceLOD>(all.Length);
+            for (int i = 0; i < all.Length; i++)
+            {
+                DistanceLOD lod = all[i];
+                if (lod != null && lod.gameObject.hideFlags == HideFlags.None && lod.gameObject.scene.IsValid() && lod.gameObject.scene.isLoaded)
+                    list.Add(lod);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>Drops the per-world DistanceLOD cache (call when leaving the console or world).</summary>
+        public void ClearCache() { cached = null; cachedGen = -1; }
 
         /// <summary>Gives every forced group back to the game's culling.</summary>
         public void Release()

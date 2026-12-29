@@ -29,6 +29,8 @@ namespace WTTG2MP.Game.Modes.Operator
         readonly List<int> renders = new List<int>();
         readonly List<List<DistanceLOD>> nearLods = new List<List<DistanceLOD>>();
         readonly List<List<LightFadeLOD>> nearFades = new List<List<LightFadeLOD>>();
+        DistanceLOD[] allLods = new DistanceLOD[0];
+        LightFadeLOD[] allFades = new LightFadeLOD[0];
         readonly List<Renderer> switchedRenderers = new List<Renderer>();
         readonly List<Light> switchedLights = new List<Light>();
         readonly List<Light> fadedLights = new List<Light>();
@@ -126,14 +128,18 @@ namespace WTTG2MP.Game.Modes.Operator
                 opaque.SetVector("_TextureSampleAdd", new Vector4(0f, 0f, 0f, 1f));
             }
 
-            DistanceLOD[] lods = Object.FindObjectsOfType<DistanceLOD>();
-            LightFadeLOD[] fades = Object.FindObjectsOfType<LightFadeLOD>();
+            allLods = Object.FindObjectsOfType<DistanceLOD>();
+            allFades = Object.FindObjectsOfType<LightFadeLOD>();
             foreach (AnchorSpec a in anchors)
             {
                 Vector3 p = CameraAnchors.Position(a);
                 renders.Add(0);
-                nearLods.Add(LodsNear(p, lods));
-                nearFades.Add(FadesNear(p, fades));
+                var lods = new List<DistanceLOD>();
+                var fades = new List<LightFadeLOD>();
+                FillLodsNear(p, allLods, lods);
+                FillFadesNear(p, allFades, fades);
+                nearLods.Add(lods);
+                nearFades.Add(fades);
             }
         }
 
@@ -153,27 +159,41 @@ namespace WTTG2MP.Game.Modes.Operator
         public int NearLodCount(int i) { return i >= 0 && i < nearLods.Count ? nearLods[i].Count : 0; }
         public int NearFadeCount(int i) { return i >= 0 && i < nearFades.Count ? nearFades[i].Count : 0; }
 
-        /// <summary>The DistanceLOD groups a camera at <paramref name="p"/> must see (<see cref="ViewLods.Shows"/>).</summary>
-        static List<DistanceLOD> LodsNear(Vector3 p, DistanceLOD[] all)
+        /// <summary>Updates a moving camera's anchor (WTTG2+ elevator cabin) and refreshes its LOD lists when it moves far.</summary>
+        public void UpdateAnchor(int i, AnchorSpec a, bool refreshLods)
         {
-            var list = new List<DistanceLOD>();
-            foreach (DistanceLOD lod in all)
+            if (i < 0 || i >= anchors.Count || a == null) return;
+            anchors[i] = a;
+            if (!refreshLods) return;
+            Vector3 p = CameraAnchors.Position(a);
+            FillLodsNear(p, allLods, nearLods[i]);
+            FillFadesNear(p, allFades, nearFades[i]);
+        }
+
+        /// <summary>The DistanceLOD groups a camera at <paramref name="p"/> must see (<see cref="ViewLods.Shows"/>).</summary>
+        static void FillLodsNear(Vector3 p, DistanceLOD[] all, List<DistanceLOD> into)
+        {
+            into.Clear();
+            if (all == null) return;
+            for (int k = 0; k < all.Length; k++)
             {
-                if (ViewLods.Shows(lod, p)) list.Add(lod);
+                DistanceLOD lod = all[k];
+                if (lod != null && ViewLods.Shows(lod, p)) into.Add(lod);
             }
-            return list;
         }
 
         /// <summary>The LightFadeLODs that would give their light some brightness if Camera.main stood at <paramref name="p"/>.</summary>
-        static List<LightFadeLOD> FadesNear(Vector3 p, LightFadeLOD[] all)
+        static void FillFadesNear(Vector3 p, LightFadeLOD[] all, List<LightFadeLOD> into)
         {
-            var list = new List<LightFadeLOD>();
-            foreach (LightFadeLOD f in all)
+            into.Clear();
+            if (all == null) return;
+            for (int k = 0; k < all.Length; k++)
             {
+                LightFadeLOD f = all[k];
+                if (f == null) continue;
                 Light l = FadeLight(f);
-                if (l != null && (l.transform.TransformPoint(FadeCenter(f)) - p).magnitude < FadeEnd(f)) list.Add(f);
+                if (l != null && (l.transform.TransformPoint(FadeCenter(f)) - p).magnitude < FadeEnd(f)) into.Add(f);
             }
-            return list;
         }
 
         /// <summary>Switches on what DistanceLOD hid near feed <paramref name="i"/> and lights the faded lights as seen from there.</summary>
@@ -491,6 +511,8 @@ namespace WTTG2MP.Game.Modes.Operator
             renders.Clear();
             nearLods.Clear();
             nearFades.Clear();
+            allLods = new DistanceLOD[0];
+            allFades = new LightFadeLOD[0];
             TotalRenders = 0;
             Probes = 0;
             IrRenders = 0;
