@@ -23,6 +23,7 @@ namespace WTTG2MP.Game.Mirror
         bool wasVersusLive;
         bool readyInThisWorld;
         int readErrors;
+        int updateErrors;
 
         public BuildingState Current { get { return state; } }
         public bool HasWorld { get { return wasLive; } }
@@ -37,6 +38,18 @@ namespace WTTG2MP.Game.Mirror
         public void Update(MpSession s, GhostManager ghosts, RemoteVPNObject guardVpn)
         {
             if (!GameCompat.Plus) return;
+            try
+            {
+                UpdateInner(s, ghosts, guardVpn);
+            }
+            catch (Exception e)
+            {
+                if (updateErrors++ < 5) MpLog.Error("WTTG2+ building host update failed: " + (e.InnerException ?? e));
+            }
+        }
+
+        void UpdateInner(MpSession s, GhostManager ghosts, RemoteVPNObject guardVpn)
+        {
             bool live = GameBridge.Phase == GamePhase.Live && s.SendsWorld;
             if (!live)
             {
@@ -73,6 +86,7 @@ namespace WTTG2MP.Game.Mirror
             {
                 wasLive = true;
                 readErrors = 0;
+                updateErrors = 0;
                 BuildingObjects.ClearSceneCache();
                 BuildingObjects.ScanScene();
             }

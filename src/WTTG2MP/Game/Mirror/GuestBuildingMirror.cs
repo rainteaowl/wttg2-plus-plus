@@ -58,20 +58,38 @@ namespace WTTG2MP.Game.Mirror
             return true;
         }
 
+        int DisconnectSnapFloor()
+        {
+            if (target != null)
+            {
+                if (BuildingState.IsElevatorFloor(target.ElevatorTargetFloor)) return target.ElevatorTargetFloor;
+                if (BuildingState.IsElevatorFloor(target.ElevatorFloor)) return target.ElevatorFloor;
+            }
+            return -1;
+        }
+
         public void Reset()
         {
-            if (wasLive)
+            try
             {
-                BuildingObjects.EndGuestRide(ref guestRiding);
-                BuildingObjects.ResetGuestState();
-                BuildingObjects.GuestDropCarriedVpn();
+                if (wasLive)
+                {
+                    BuildingObjects.EndGuestRide(ref guestRiding, DisconnectSnapFloor());
+                    BuildingObjects.ResetGuestState();
+                    BuildingObjects.GuestDropCarriedVpn();
+                }
+                else
+                {
+                    BuildingObjects.ResetGuestState();
+                }
+                if (Plugin.Instance != null && Plugin.Instance.Ghosts != null)
+                    Plugin.Instance.Ghosts.PeerStrongFlashlight = false;
             }
-            else
+            catch (Exception e)
             {
-                BuildingObjects.ResetGuestState();
+                errors++;
+                if (errors <= 5) MpLog.Error("WTTG2+ building mirror reset failed: " + (e.InnerException ?? e));
             }
-            if (Plugin.Instance != null && Plugin.Instance.Ghosts != null)
-                Plugin.Instance.Ghosts.PeerStrongFlashlight = false;
             target = null;
             targetFull = false;
             discreteDirty = false;
@@ -82,6 +100,19 @@ namespace WTTG2MP.Game.Mirror
         public void Update(MpSession s, GuestMirror mirror)
         {
             if (!GameCompat.Plus) return;
+            try
+            {
+                UpdateInner(s, mirror);
+            }
+            catch (Exception e)
+            {
+                errors++;
+                if (errors <= 5) MpLog.Error("WTTG2+ building mirror update failed: " + (e.InnerException ?? e));
+            }
+        }
+
+        void UpdateInner(MpSession s, GuestMirror mirror)
+        {
             bool live = GameBridge.Phase == GamePhase.Live && mirror.MirrorWorld;
             if (!live)
             {
@@ -103,9 +134,10 @@ namespace WTTG2MP.Game.Mirror
             bool localRideFallback = s.Guest == null || s.Guest.Welcome == null || s.Guest.Welcome.HostProtoMinor < ProtocolInfo.BuildingMinor;
             if (!s.IsGuestActive || s.Guest == null || !s.Guest.IsConnected)
             {
-                // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride,
-                // and drop stale targets so reconnect waits for the fresh Full sent on Ready.
-                BuildingObjects.EndGuestRide(ref guestRiding);
+                // Never trap the guest locked inside a moving elevator if the host disconnects mid-ride:
+                // snap the cabin to the target floor while still parented before unparenting, and drop stale targets
+                // so reconnect waits for the fresh Full sent on Ready.
+                BuildingObjects.EndGuestRide(ref guestRiding, DisconnectSnapFloor());
                 BuildingObjects.ReleaseGuestElevatorCloseLock();
                 BuildingObjects.TickGuestPending(guestRiding, localRideFallback);
                 target = null;

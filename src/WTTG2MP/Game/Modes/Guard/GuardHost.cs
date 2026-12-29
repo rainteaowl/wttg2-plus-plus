@@ -420,8 +420,14 @@ namespace WTTG2MP.Game.Modes.Guard
                     toasts.ShowCue((Plugin.Instance.Session.PeerName ?? "The guard") + " restarted the router");
                     break;
                 case RemoteAction.VpnTake:
-                    guardVpn = BuildingObjects.HostTakeVpn(r.Light);
+                {
+                    if (guardSensor != null)
+                        Refuse(RequestVerdict.No(RequestReason.Busy, "you already carry one"));
+                    RemoteVPNObject taken;
+                    Refuse(BuildingObjects.HostTakeVpn(r.Light, guardVpn, out taken));
+                    guardVpn = taken;
                     break;
+                }
                 case RemoteAction.VpnPlace:
                     if (guardVpn == null || BuildingObjects.VpnSlotOf(guardVpn) != r.Light)
                         throw new InvalidOperationException("guard does not carry remote VPN " + r.Light);

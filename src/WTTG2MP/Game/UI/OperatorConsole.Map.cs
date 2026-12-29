@@ -431,8 +431,20 @@ namespace WTTG2MP.Game.UI
             if (texts && elevatorTip != null)
             {
                 string state = b.ElevatorMoving ? "moving to floor " + b.ElevatorTargetFloor : "floor " + b.ElevatorFloor;
-                string rider = b.ElevatorRider != ElevatorRider.None ? ", riding: " + b.ElevatorRider.ToString().ToLowerInvariant() : "";
+                string riderLabel = ElevatorRiderLabel(b.ElevatorRider);
+                string rider = riderLabel.Length > 0 ? ", riding: " + riderLabel : "";
                 elevatorTip.Text = "Elevator (" + state + rider + ")" + (op.ElevatorCameraIndex >= 0 ? "\nclick to watch cabin camera" : "");
+            }
+        }
+
+        static string ElevatorRiderLabel(ElevatorRider rider)
+        {
+            switch (rider)
+            {
+                case ElevatorRider.Host: return "hacker";
+                case ElevatorRider.Guest: return "guard";
+                case ElevatorRider.Both: return "hacker & guard";
+                default: return "";
             }
         }
 

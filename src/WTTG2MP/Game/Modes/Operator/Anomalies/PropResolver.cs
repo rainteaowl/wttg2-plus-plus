@@ -58,6 +58,48 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             return l[index];
         }
 
+        /// <summary>
+        /// Walks only the matching path segments in the <c>apartment</c> scene without resetting the global cache
+        /// (used to retry a single missing target on WTTG2+ without rebuilding the whole scene index).
+        /// </summary>
+        public static GameObject FindLive(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            int index = 0;
+            int hash = path.LastIndexOf('#');
+            if (hash > 0 && int.TryParse(path.Substring(hash + 1), out index)) path = path.Substring(0, hash);
+            else index = 0;
+            if (index < 0) return null;
+            Scene s = SceneManager.GetSceneByName("apartment");
+            if (!s.IsValid() || !s.isLoaded) return null;
+            string[] parts = path.Split('/');
+            if (parts.Length == 0) return null;
+            int seen = 0;
+            foreach (GameObject root in s.GetRootGameObjects())
+            {
+                GameObject hit = FindSegment(root.transform, parts, 0, index, ref seen);
+                if (hit != null) return hit;
+            }
+            return null;
+        }
+
+        static GameObject FindSegment(Transform t, string[] parts, int depth, int targetIndex, ref int seen)
+        {
+            if (t.name != parts[depth]) return null;
+            if (depth == parts.Length - 1)
+            {
+                if (seen == targetIndex) return t.gameObject;
+                seen++;
+                return null;
+            }
+            for (int i = 0; i < t.childCount; i++)
+            {
+                GameObject hit = FindSegment(t.GetChild(i), parts, depth + 1, targetIndex, ref seen);
+                if (hit != null) return hit;
+            }
+            return null;
+        }
+
         static Dictionary<string, Mesh> meshByName;
 
         /// <summary>

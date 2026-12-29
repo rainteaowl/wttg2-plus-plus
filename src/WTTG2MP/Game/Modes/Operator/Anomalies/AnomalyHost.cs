@@ -34,7 +34,6 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
         /// <summary>When a target's object was last not found; looked up again after <see cref="MissingRetry"/> seconds.</summary>
         readonly Dictionary<string, float> targetMissingAt = new Dictionary<string, float>();
         const float MissingRetry = 5f;
-        float lastPropResetAt = -100f;
         readonly Dictionary<int, string> switchArea = new Dictionary<int, string>();
         readonly HashSet<string> blocked = new HashSet<string>();
         /// <summary>The run's time: stands still while the host is paused or the operator cannot see (review M-1).</summary>
@@ -165,7 +164,6 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             doorOf.Clear();
             targetOf.Clear();
             targetMissingAt.Clear();
-            lastPropResetAt = -100f;
             switchArea.Clear();
             Escalation.Reset();
             if (st == null || !st.On) return;
@@ -181,7 +179,6 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
             consoleOn = false;
             targetOf.Clear();
             targetMissingAt.Clear();
-            lastPropResetAt = -100f;
         }
 
         /// <summary>The run's end: what is still active is missed; both see the card (switch 3).</summary>
@@ -264,12 +261,7 @@ namespace WTTG2MP.Game.Modes.Operator.Anomalies
                 if (retrying && now - missingAt < MissingRetry) return false;
                 AnomalyTarget t = catalog != null ? catalog.Get(key) : null;
                 if (t == null || string.IsNullOrEmpty(t.Path)) return true;
-                if (retrying && now - lastPropResetAt >= MissingRetry)
-                {
-                    PropResolver.Reset();
-                    lastPropResetAt = now;
-                }
-                go = PropResolver.Find(t.Path);
+                go = retrying ? PropResolver.FindLive(t.Path) : PropResolver.Find(t.Path);
                 if (go == null)
                 {
                     targetOf.Remove(key);

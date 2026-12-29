@@ -109,7 +109,7 @@ namespace WTTG2MP.Game.Modes.Operator
             {
                 if (cached == null)
                 {
-                    cached = Object.FindObjectsOfType<DistanceLOD>();
+                    cached = FindSceneLods();
                     cachedGen = sceneGen;
                 }
                 lods = cached;
@@ -127,6 +127,20 @@ namespace WTTG2MP.Game.Modes.Operator
                     forced.Add(lod);
                 }
             }
+        }
+
+        /// <summary>Includes LODs under currently inactive roots (e.g. hallway roots hidden mid-elevator-ride on WTTG2+).</summary>
+        static DistanceLOD[] FindSceneLods()
+        {
+            DistanceLOD[] all = Resources.FindObjectsOfTypeAll<DistanceLOD>();
+            var list = new List<DistanceLOD>(all.Length);
+            for (int i = 0; i < all.Length; i++)
+            {
+                DistanceLOD lod = all[i];
+                if (lod != null && lod.gameObject.hideFlags == HideFlags.None && lod.gameObject.scene.IsValid() && lod.gameObject.scene.isLoaded)
+                    list.Add(lod);
+            }
+            return list.ToArray();
         }
 
         /// <summary>Drops the per-world DistanceLOD cache (call when leaving the console or world).</summary>
