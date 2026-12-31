@@ -3516,7 +3516,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
   The guest puppet starts every script-free object above a renderer active, with the renderer off, so the host's
   enabled-and-active bit shows them.
 - **Floor 8 Breather puppet.** Its trigger's `Awake` runs on activation even with the behaviour off (an inactive parent
-  would only delay it), so the guest puts the previous `BreatherFloor8Trigger.me` back right after the spawn.
+  would only delay it), so the guest puts the previous `BreatherFloor8Trigger.me` back right after the spawn. The
+  Executioner and Bomb Maker puppets need no such step: their prefabs' scripts have no `Awake`, `OnEnable` or `Start`.
 
 ### R176. WTTG2+ watchdog judges the tracked P2 enemies (31 Dec 2026)
 - **Problem.** `ThreatHold.Backing` turned an unbacked WTTG2+ hold into "WTTG2+ (state)", and the Bomb Maker, New Noir
