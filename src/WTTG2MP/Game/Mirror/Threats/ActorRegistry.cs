@@ -265,6 +265,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             s.Params.Clear();
             s.Subs.Clear();
             s.Parts = 0;
+            s.Flags = 0;
             if (d.Root == null)
             {
                 s.PartCount = 0;

@@ -382,9 +382,49 @@ namespace WTTG2MP.Game
                 l.Add(CheckedEnum(typeof(ENEMY_STATE), "NEWNOIR", Core.State.EnemySet.NewNoir, "WTTG2+ P2: New Noir enemy state id"));
                 SkipPlus(l, "HitManManager", "no hitman of WTTG2+'s new ways in", "HitmanEventDone", "StageLucasHolmes");
                 SkipPlus(l, "DollMakerManager", "no forced marker", "ForceMarker");
-                SkipPlus(l, "PhoneManager", "no phone calls of its own", "Update", "threatsActivated");
+                SkipPlus(l, "PhoneManager", "no phone calls of its own", "Update", "threatsActivated", "RingRing", "RingPhone", "PrepBreatherKill", "StageHarbinger");
+                l.Add(PlusSkipAndPost("PhoneManager", "PlayerIgnoredCall", "WTTG2+ P2: guest skip; host phone call ignored",
+                    typeof(PhoneLaserPatches), "PhoneIgnoredPostfix"));
+                l.Add(PlusSkipAndPost("PhoneManager", "DespawnMe", "WTTG2+ P2: guest skip; host phone call ended",
+                    typeof(PhoneLaserPatches), "PhoneDespawnPostfix"));
+                l.Add(PlusSkipAndPost("PhoneManager", "ForceDespawnMe", "WTTG2+ P2: guest skip; host phone call force ended",
+                    typeof(PhoneLaserPatches), "PhoneDespawnPostfix"));
+                l.Add(PlusHook("PhoneManager", "StageBreatherKill", "WTTG2+ P2: guest skip; host phone Breather kill armed",
+                    typeof(PhoneLaserPatches), "StageKillPrefix", "StageKillPostfix"));
+                SkipPlus(l, "PhoneBehaviour", "no local phone actions on the guest", "AttemptCall", "leftClickAction", "HangUp", "StopCalling", "ClosePhone", "ForceClosePhone");
+                l.Add(PlusHook("PhoneBehaviour", "Call", "WTTG2+ P2: guest skip; host apartment phone ringing",
+                    typeof(PhoneLaserPatches), "PhoneCallPrefix", "PhoneCallPostfix"));
+                l.Add(PlusHook("PhoneBehaviour", "Answer", "WTTG2+ P2: guest skip; host apartment phone answered",
+                    typeof(PhoneLaserPatches), "PhoneAnswerPrefix", "PhoneAnswerPostfix"));
+                SkipPlus(l, "BreatherNightNightJumper", "no phone night-night jump of its own", "AddComputerJump");
+                l.Add(PlusSkipAndPost("BreatherNightNightJumper", "TriggerJump", "WTTG2+ P2: guest skip; host Breather night-night jump",
+                    typeof(PhoneLaserPatches), "NightNightJumpPostfix"));
+                SkipPlus(l, "BreatherFloor8Trigger", "no floor-8 Breather of its own", "SpawnBreatherFloor8");
+                l.Add(PlusSkipAndPost("BreatherFloor8Trigger", "ActivateJumpscare", "WTTG2+ P2: guest skip; host Breather floor-8 jump",
+                    typeof(PhoneLaserPatches), "Floor8JumpPostfix"));
+                foreach (string f in new[] { "Ins", "phoneKilled", "IsActive" })
+                    l.Add(PlusField("PhoneManager", f, "WTTG2+ P2: apartment phone manager state"));
+                foreach (string f in new[] { "Ins", "pHONE_mODE", "myAHO", "screen", "screenRender", "callRender", "clockRender",
+                    "callHolder", "clockHolder", "idleScreenMat", "callingScreenMat", "inCallScreenMat",
+                    "vibration", "ringing", "accept", "hangup", "breathCalls" })
+                    l.Add(PlusField("PhoneBehaviour", f, "WTTG2+ P2: apartment phone visuals and audio"));
+                foreach (string f in new[] { "me", "BreatherJumpscareObject", "BreatherAHO" })
+                    l.Add(PlusField("BreatherNightNightTrigger", f, "WTTG2+ P2: Breather night-night jumpscare mirror"));
+                foreach (string f in new[] { "me", "BreatherJumpscareObject" })
+                    l.Add(PlusField("BreatherFloor8Trigger", f, "WTTG2+ P2: Breather floor-8 jumpscare mirror"));
+                l.Add(PlusField("CustomObjectLookUp", "Floor8Breather", "WTTG2+ P2: Breather floor-8 mirror puppet prefab"));
                 SkipPlus(l, "VoIPManager", "no phone calls of its own", "ShowVoIP");
-                SkipPlus(l, "LucasLaserManager", "no laser of its own", "SpawnLaser");
+                SkipPlus(l, "LucasLaserManager", "no laser of its own", "FixedUpdate", "moveLaser", "BathroomDoorWasOpened");
+                l.Add(PlusSkipAndPost("LucasLaserManager", "SpawnLaser", "WTTG2+ P2: guest skip; host Lucas laser sweep start",
+                    typeof(PhoneLaserPatches), "LaserSpawnPostfix"));
+                l.Add(PlusSkipAndPost("LucasLaserManager", "DespawnLucasLaser", "WTTG2+ P2: guest skip; host Lucas laser sweep end",
+                    typeof(PhoneLaserPatches), "LaserDespawnPostfix"));
+                l.Add(PlusSkipAndPost("LucasLaserManager", "ExplodeGameOver", "WTTG2+ P2: guest skip; host Lucas laser kill",
+                    typeof(PhoneLaserPatches), "LaserKillPostfix"));
+                foreach (string f in new[] { "Ins", "myLaser", "laserActive" })
+                    l.Add(PlusField("LucasLaserManager", f, "WTTG2+ P2: Lucas laser beam mirror"));
+                foreach (string f in new[] { "breather_hearyou", "breather_nightnight", "booooom" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: phone Breather and Lucas laser audio cues"));
                 SkipPlus(l, "KeypadManager", "no keypad timer of its own", "Update");
                 SkipPlus(l, "RouterBehaviour", "no router jam timer of its own", "Update");
                 SkipPlus(l, "RemoteVPNObject", "mirrored remote VPNs generate no local coins", "Update");

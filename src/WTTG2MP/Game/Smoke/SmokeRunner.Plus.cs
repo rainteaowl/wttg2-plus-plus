@@ -156,6 +156,12 @@ namespace WTTG2MP.Game.Smoke
             bool delfActorsOk = plugin.ActorsGuest != null
                 && plugin.ActorsGuest.Registry.Get(Mirror.Threats.DelfalcoAdapter.ActorFigureId) != null;
             report.Add("delfalco_mirror_actor_registered", delfActorsOk, null);
+            bool phoneLaserActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorPhoneId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorNightNightId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorFloor8Id) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorLaserId) != null;
+            report.Add("phone_laser_mirror_actors_registered", phoneLaserActorsOk, null);
             bool enemyStatesOk = false;
             IEnumerator esw = Wait(() => plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null, 15f, r => enemyStatesOk = r);
             while (esw.MoveNext()) yield return null;

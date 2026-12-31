@@ -912,6 +912,8 @@ namespace WTTG2MP.Core.State
                     return true;
                 case "Breather":
                 case "BreatherPatrol":
+                case "PlusBreatherNightNight":
+                case "PlusBreatherFloor8":
                     kind = MarkerKind.Breather;
                     return true;
                 case "PlusExeWalk":

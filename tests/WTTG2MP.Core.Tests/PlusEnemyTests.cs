@@ -530,6 +530,61 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void Phone_and_laser_steps_banners_logs_and_map_markers()
+        {
+            Assert.True(ThreatTracker.IsPlusStep(ThreatStep.ExecutionerHallEnter));
+            Assert.True(ThreatTracker.IsPlusStep(ThreatStep.BreatherPhoneRing));
+            Assert.True(ThreatTracker.IsPlusStep(ThreatStep.HitmanLaserSweep));
+            Assert.False(ThreatTracker.IsPlusStep(ThreatStep.BreatherAtDoor));
+            Assert.False(ThreatTracker.IsPlusStep(ThreatStep.HitmanApproach));
+
+            // Lucas's laser banner overrides the Hitman banner for sweep and kill steps
+            Assert.Equal("A laser is sweeping the apartment",
+                ThreatBoard.Banner(ThreatBoard.EnemyHitman, null, ThreatStep.HitmanLaserSweep));
+            Assert.Equal("The laser struck the apartment",
+                ThreatBoard.Banner(ThreatBoard.EnemyHitman, null, ThreatStep.HitmanLaserKill));
+
+            // Breather phone banners when hacker is not at the dead drop
+            var tracker = new ThreatTracker();
+            uint breatherOnly = EnemySet.Of(ThreatBoard.EnemyBreather);
+            tracker.Apply(ThreatKind.Breather, ThreatPhase.Step, ThreatStep.BreatherPhoneRing, null);
+            Assert.Equal("The apartment phone is ringing",
+                ThreatBoard.PlusBanner(null, ThreatBoard.EnemyBreather, breatherOnly, false, tracker));
+            tracker.Apply(ThreatKind.Breather, ThreatPhase.Step, ThreatStep.BreatherPhoneAnswered, null);
+            Assert.Equal("The hacker is on the phone",
+                ThreatBoard.PlusBanner(null, ThreatBoard.EnemyBreather, breatherOnly, false, tracker));
+            tracker.Apply(ThreatKind.Breather, ThreatPhase.Step, ThreatStep.BreatherPhoneKillArmed, null);
+            Assert.Equal("The Breather is after the hacker",
+                ThreatBoard.PlusBanner(null, ThreatBoard.EnemyBreather, breatherOnly, false, tracker));
+
+            // Operator log descriptions for all phone & laser steps
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.BreatherPhoneRing, ThreatStep.BreatherPhoneAnswered, ThreatStep.BreatherPhoneIgnored,
+                ThreatStep.BreatherPhoneKillArmed, ThreatStep.BreatherNightNightJump, ThreatStep.BreatherFloor8Jump
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.Breather, ThreatPhase.Step, step, null, false));
+            }
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.HitmanLaserSweep, ThreatStep.HitmanLaserGone, ThreatStep.HitmanLaserKill
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.Hitman, ThreatPhase.Step, step, null, false));
+            }
+
+            // Map markers for Breather jumpscare actors (phone and laser have no map marker)
+            MarkerKind k;
+            Assert.True(MapMarkers.KindOfActor("PlusBreatherNightNight", out k));
+            Assert.Equal(MarkerKind.Breather, k);
+            Assert.True(MapMarkers.KindOfActor("PlusBreatherFloor8", out k));
+            Assert.Equal(MarkerKind.Breather, k);
+            Assert.False(MapMarkers.KindOfActor("PlusPhone", out k));
+            Assert.False(MapMarkers.KindOfActor("PlusLucasLaser", out k));
+        }
+
+        [Fact]
         public void Protocol_version_raised_without_breaking_older_guest_floors()
         {
             Assert.Equal(18, ProtocolInfo.ProtoMinor);

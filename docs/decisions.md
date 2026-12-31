@@ -3438,3 +3438,24 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `ThreatKind.Delfalco`. Guest kill-switch skips `Update` and all door, trigger, patrol, chase and kill entry points on
   `DelfalcoBehaviour` while leaving `Awake` intact so `CustomElevatorManager` and `DelfalcoBehaviour.Ins` exist on the
   guest.
+
+### R171. WTTG2+ P2 Breather by phone and Lucas's laser sync (31 Dec 2026)
+- **Shared-state mirror (`PhoneLaserMirror`, `PhoneLaserPatches`).** Neither the apartment phone (`PhoneManager` /
+  `PhoneBehaviour`, sharing `ENEMY_STATE.BREATHER`) nor Lucas's laser (`LucasLaserManager`, sharing `ENEMY_STATE.HITMAN`)
+  defines its own `ENEMY_STATE`, so `PhoneLaserMirror` plugs into `PlusEnemyRegistry` without adding synthetic
+  `EnemyLifecycleEntry` rows. `ThreatStep` adds `130..135` for phone calls and jumpscares and `140..142` for Lucas's laser;
+  `ThreatTracker.IsPlusStep` gates them for pre-1.18 guests in `OperatorHost` and routes their cues in `ThreatCues`.
+  `ThreatBoard.Banner` overrides the Hitman banner during laser sweep/kill, and `ThreatBoard.PlusBanner` refines the
+  Breather banner for ringing/answered phone calls when the hacker is not at the dead drop.
+- **Phone, Breather jumpscares and laser actors.** `PlusPhone` mirrors `PhoneBehaviour.pHONE_mODE` in `ActorState.Flags`
+  so the guest updates the phone screen/call/clock holders, materials and ringing emission pulse, while `PhoneLaserMirror`
+  replays spatial vibrate/ring loops, answer/breathing and hangup sounds on `PhoneBehaviour.myAHO`.
+  `PlusBreatherNightNight` mirrors the pre-spawned `BreatherNightNightTrigger` pose and active jumpscare child;
+  `PlusBreatherFloor8` binds dynamically to `BreatherFloor8Trigger` on the host and drives an inert `Floor8Breather`
+  puppet on the guest (both map to `MarkerKind.Breather`). `PlusLucasLaser` mirrors `LucasLaserManager.myLaser` pose,
+  visibility and kill-extension Z scale via `ActorState.Flags` bits 0-1, with colliders and `LucasLaserTrigger` disabled
+  on the guest; console-view cues replay `breather_hearyou`, `JumpHit7` + `breather_nightnight`, and `booooom`. Guest
+  kill-switch skips all scheduling, click, call, jumpscare and laser methods on `PhoneManager`, `PhoneBehaviour`,
+  `BreatherNightNightJumper`, `BreatherFloor8Trigger` and `LucasLaserManager`.
+- **P2 complete (code).** All seven steps of P2 (R165-R171) are built and verified against both the original game and
+  WTTG2+ builds/hook tables; two-player in-game playtesting remains.

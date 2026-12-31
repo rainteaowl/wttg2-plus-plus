@@ -118,6 +118,16 @@ namespace WTTG2MP.Core.State
         DelfalcoChaseKill = 118,
         DelfalcoBehindKill = 119,
         DelfalcoDoorKill = 120,
+        // WTTG2+ Breather by phone & Lucas's laser (P2, protocol 1.18)
+        BreatherPhoneRing = 130,
+        BreatherPhoneAnswered = 131,
+        BreatherPhoneIgnored = 132,
+        BreatherPhoneKillArmed = 133,
+        BreatherNightNightJump = 134,
+        BreatherFloor8Jump = 135,
+        HitmanLaserSweep = 140,
+        HitmanLaserGone = 141,
+        HitmanLaserKill = 142,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -161,6 +171,12 @@ namespace WTTG2MP.Core.State
         {
             int i = (int)k;
             return i >= (int)ThreatKind.BombMaker && i <= MaxKind;
+        }
+
+        /// <summary>True when <paramref name="s"/> is a WTTG2+-only visible step (protocol 1.18+).</summary>
+        public static bool IsPlusStep(ThreatStep s)
+        {
+            return (int)s >= (int)ThreatStep.ExecutionerHallEnter;
         }
 
         public bool IsActive(ThreatKind k) { return Index(k) >= 0 && active[Index(k)]; }
@@ -429,6 +445,15 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.DelfalcoChaseKill: return "Delfalco caught the hacker";
                 case ThreatStep.DelfalcoBehindKill: return "Delfalco ambushed the hacker from behind";
                 case ThreatStep.DelfalcoDoorKill: return "Delfalco ambushed the hacker at the dead drop";
+                case ThreatStep.BreatherPhoneRing: return "The apartment phone is ringing";
+                case ThreatStep.BreatherPhoneAnswered: return "The hacker answered the phone";
+                case ThreatStep.BreatherPhoneIgnored: return "The hacker ignored the phone call";
+                case ThreatStep.BreatherPhoneKillArmed: return "The Breather is coming to the apartment";
+                case ThreatStep.BreatherNightNightJump: return "The Breather ambushed the hacker at the desk";
+                case ThreatStep.BreatherFloor8Jump: return "The Breather ambushed the hacker in the 8th floor hallway";
+                case ThreatStep.HitmanLaserSweep: return "A red laser is sweeping the apartment";
+                case ThreatStep.HitmanLaserGone: return "The laser disappeared";
+                case ThreatStep.HitmanLaserKill: return "The laser struck the apartment";
                 default: return null;
             }
         }

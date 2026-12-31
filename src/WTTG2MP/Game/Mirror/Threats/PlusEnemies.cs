@@ -130,6 +130,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                 try { adapters[i].OnWorldReset(); }
                 catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " reset failed: " + e.Message); }
             }
+            try { PhoneLaserMirror.ResetWorld(); }
+            catch (Exception e) { MpLog.Warn("plus phone/laser reset failed: " + e.Message); }
         }
 
         public static void RegisterActors(List<ActorDef> into, bool isHost)
@@ -148,6 +150,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                     MpLog.Warn("plus enemy " + adapters[i].Name + " actor registration failed: " + e.Message);
                 }
             }
+            try { PhoneLaserMirror.RegisterActors(into, isHost); }
+            catch (Exception e) { MpLog.Warn("plus phone/laser actor registration failed: " + e.Message); }
         }
 
         public static void RefreshHostActors()
@@ -159,6 +163,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                 try { adapters[i].RefreshHostActors(); }
                 catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " actor refresh failed: " + e.Message); }
             }
+            try { PhoneLaserMirror.RefreshHostActors(); }
+            catch (Exception e) { MpLog.Warn("plus phone/laser actor refresh failed: " + e.Message); }
         }
 
         public static void ReadStates(ThreatTracker tracker, EnemyStates into)
@@ -182,6 +188,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                 try { adapters[i].TickGuest(hostPaused); }
                 catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " guest tick failed: " + e.Message); }
             }
+            try { PhoneLaserMirror.TickGuest(hostPaused); }
+            catch (Exception e) { MpLog.Warn("plus phone/laser guest tick failed: " + e.Message); }
         }
 
         public static void StopAudio()
@@ -193,24 +201,35 @@ namespace WTTG2MP.Game.Mirror.Threats
                 try { adapters[i].StopAudio(); }
                 catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " stop audio failed: " + e.Message); }
             }
+            try { PhoneLaserMirror.StopAudio(); }
+            catch (Exception e) { MpLog.Warn("plus phone/laser stop audio failed: " + e.Message); }
         }
 
         public static string PlayCue(ThreatKind kind, ThreatPhase phase, ThreatStep step, string detail, bool consoleView)
         {
             if (!GameCompat.Plus) return null;
             IPlusEnemyAdapter a = ByKind(kind);
-            return a != null ? a.PlayCue(phase, step, detail, consoleView) : null;
+            if (a != null) return a.PlayCue(phase, step, detail, consoleView);
+            return PhoneLaserMirror.PlayCue(kind, phase, step, consoleView);
         }
 
         public static string Backing(byte enemyState)
         {
             if (!GameCompat.Plus) return null;
             IPlusEnemyAdapter a = ByEnemyState(enemyState);
-            if (a == null) return null;
-            try { return a.Backing(); }
+            if (a != null)
+            {
+                try { return a.Backing(); }
+                catch (Exception e)
+                {
+                    MpLog.Warn("plus enemy " + a.Name + " backing check failed: " + e.Message);
+                    return null;
+                }
+            }
+            try { return PhoneLaserMirror.Backing(enemyState); }
             catch (Exception e)
             {
-                MpLog.Warn("plus enemy " + a.Name + " backing check failed: " + e.Message);
+                MpLog.Warn("plus phone/laser backing check failed: " + e.Message);
                 return null;
             }
         }

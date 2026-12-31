@@ -207,12 +207,22 @@ namespace WTTG2MP.Game.Modes.Operator
                 + (string.IsNullOrEmpty(e.Detail) ? "" : " (" + e.Detail + ")") + (why != null ? " - " + why : ""));
             if (!send) return;
             ThreatKind wireKind = e.Kind;
-            if (ThreatTracker.IsPlus(e.Kind) && !GuestTakesPlusThreats(s))
+            ThreatStep wireStep = e.Step;
+            if (!GuestTakesPlusThreats(s))
             {
-                if (e.Phase != ThreatPhase.Kill) return;
-                wireKind = ThreatKind.None;
+                if (ThreatTracker.IsPlus(e.Kind))
+                {
+                    if (e.Phase != ThreatPhase.Kill) return;
+                    wireKind = ThreatKind.None;
+                    wireStep = ThreatStep.None;
+                }
+                else if (ThreatTracker.IsPlusStep(e.Step))
+                {
+                    if (e.Phase != ThreatPhase.Kill) return;
+                    wireStep = ThreatStep.None;
+                }
             }
-            if (s.Host.Send(new ThreatEventMsg { Kind = wireKind, Phase = e.Phase, Step = e.Step, Detail = e.Detail ?? "" })) ThreatEventsSent++;
+            if (s.Host.Send(new ThreatEventMsg { Kind = wireKind, Phase = e.Phase, Step = wireStep, Detail = e.Detail ?? "" })) ThreatEventsSent++;
         }
 
         void SendThreatSnapshot(MpSession s)
@@ -221,7 +231,12 @@ namespace WTTG2MP.Game.Modes.Operator
             ThreatKind wireKiller = !plusOk && ThreatTracker.IsPlus(threats.Killer) ? ThreatKind.None : threats.Killer;
             var m = new ThreatSnapshotMsg { HostDied = threats.HostDied, Killer = wireKiller, Reason = threats.KillReason ?? "" };
             foreach (ThreatStatus ts in threats.Snapshot())
-                if (plusOk || !ThreatTracker.IsPlus(ts.Kind)) m.Running.Add(ts);
+            {
+                if (!plusOk && ThreatTracker.IsPlus(ts.Kind)) continue;
+                m.Running.Add(!plusOk && ThreatTracker.IsPlusStep(ts.Step)
+                    ? new ThreatStatus { Kind = ts.Kind, Step = ThreatStep.None }
+                    : ts);
+            }
             if (!s.Host.Send(m)) return;
             needThreatSnapshot = false;
             ThreatSnapshotsSent++;

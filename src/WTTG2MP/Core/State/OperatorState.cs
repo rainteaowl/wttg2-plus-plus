@@ -200,6 +200,8 @@ namespace WTTG2MP.Core.State
                     case ThreatStep.HitmanSearching: return "Someone is in the apartment";
                     case ThreatStep.HitmanLeaving: return "Someone is leaving the apartment";
                     case ThreatStep.HitmanLockPick: return "Someone is picking the lock";
+                    case ThreatStep.HitmanLaserSweep: return "A laser is sweeping the apartment";
+                    case ThreatStep.HitmanLaserKill: return "The laser struck the apartment";
                 }
             }
             bool scanner = op != null && op.OwnsPoliceScanner;
@@ -250,13 +252,25 @@ namespace WTTG2MP.Core.State
         public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop, ThreatTracker tracker)
         {
             if (tracker == null) return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop);
-            return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop,
-                tracker.StepOf(ThreatKind.Executioner),
-                tracker.StepOf(ThreatKind.Kidnapper),
-                tracker.StepOf(ThreatKind.Tanner),
-                tracker.StepOf(ThreatKind.BombMaker),
-                tracker.StepOf(ThreatKind.NewNoir),
-                tracker.StepOf(ThreatKind.Delfalco));
+            if (enemyState == EnemyBreather && !hackerAtDeadDrop)
+            {
+                ThreatStep bs = tracker.StepOf(ThreatKind.Breather);
+                if (bs == ThreatStep.BreatherPhoneRing) line = "The apartment phone is ringing";
+                else if (bs == ThreatStep.BreatherPhoneAnswered) line = "The hacker is on the phone";
+                else line = "The Breather is after the hacker";
+            }
+            string plus = EnemySet.PlusBanner(allEnemies, s =>
+            {
+                if (s == EnemySet.Executioner) return ExecutionerBanner(tracker.StepOf(ThreatKind.Executioner));
+                if (s == EnemySet.Kidnapper) return KidnapperBanner(tracker.StepOf(ThreatKind.Kidnapper));
+                if (s == EnemySet.Tanner) return TannerBanner(tracker.StepOf(ThreatKind.Tanner));
+                if (s == EnemySet.BombMaker) return BombMakerBanner(tracker.StepOf(ThreatKind.BombMaker));
+                if (s == EnemySet.NewNoir) return NewNoirBanner(tracker.StepOf(ThreatKind.NewNoir));
+                if (s == EnemySet.Delfalco) return DelfalcoBanner(tracker.StepOf(ThreatKind.Delfalco));
+                return null;
+            });
+            if (plus == null) return line;
+            return line == null ? plus : line + " - " + plus;
         }
 
         /// <summary>Banner phrase for Delfalco while he holds the enemy state (null falls back to "Delfalco is here").</summary>
