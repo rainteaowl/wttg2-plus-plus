@@ -52,7 +52,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         void StopAudio();
 
         /// <summary>Guest: plays or stops a non-animation audio cue for a ThreatEvent; returns cue label or null.</summary>
-        string PlayCue(ThreatPhase phase, ThreatStep step, bool consoleView);
+        string PlayCue(ThreatPhase phase, ThreatStep step, string detail, bool consoleView);
 
         /// <summary>Host: returns a short description when this enemy actively backs a mutex/power hold, else null.</summary>
         string Backing();
@@ -89,6 +89,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             Register(new ExecutionerAdapter());
             Register(new KidnapperAdapter());
             Register(new TannerAdapter());
+            Register(new BombMakerAdapter());
         }
 
         static void Register(IPlusEnemyAdapter a)
@@ -192,11 +193,11 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
-        public static string PlayCue(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView)
+        public static string PlayCue(ThreatKind kind, ThreatPhase phase, ThreatStep step, string detail, bool consoleView)
         {
             if (!GameCompat.Plus) return null;
             IPlusEnemyAdapter a = ByKind(kind);
-            return a != null ? a.PlayCue(phase, step, consoleView) : null;
+            return a != null ? a.PlayCue(phase, step, detail, consoleView) : null;
         }
 
         public static string Backing(byte enemyState)

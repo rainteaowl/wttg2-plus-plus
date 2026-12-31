@@ -257,7 +257,7 @@ namespace WTTG2MP.Game.Modes.Operator
             ThreatEventsReceived++;
             if (!threats.Apply(e.Kind, e.Phase, e.Step, e.Detail)) return;
             bool guardWorld = Plugin.Instance != null && Plugin.Instance.GuardGuest != null && Plugin.Instance.GuardGuest.Engaged;
-            if (!SoloEngaged && (Engaged || guardWorld)) ThreatCues.Play(e.Kind, e.Phase, e.Step, Engaged);
+            if (!SoloEngaged && (Engaged || guardWorld)) ThreatCues.Play(e.Kind, e.Phase, e.Step, Engaged, e.Detail);
             if (e.Phase == ThreatPhase.Kill)
             {
                 CutToHost();

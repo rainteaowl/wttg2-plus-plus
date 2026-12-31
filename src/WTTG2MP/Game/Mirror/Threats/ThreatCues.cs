@@ -22,12 +22,12 @@ namespace WTTG2MP.Game.Mirror.Threats
         public static int Played { get; private set; }
         public static string Last { get; private set; }
 
-        public static void Play(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView = true)
+        public static void Play(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView = true, string detail = null)
         {
             try
             {
                 Replay.Begin();
-                string cue = Do(kind, phase, step, consoleView);
+                string cue = Do(kind, phase, step, detail, consoleView);
                 if (cue == null) return;
                 Played++;
                 Last = cue;
@@ -43,10 +43,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
-        static string Do(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView)
+        static string Do(ThreatKind kind, ThreatPhase phase, ThreatStep step, string detail, bool consoleView)
         {
             if (ThreatTracker.IsPlus(kind))
-                return PlusEnemyRegistry.PlayCue(kind, phase, step, consoleView);
+                return PlusEnemyRegistry.PlayCue(kind, phase, step, detail, consoleView);
             if (kind == ThreatKind.Hitman && step == ThreatStep.HitmanLockPick)
             {
                 DoorTrigger d = LookUp.Doors != null ? LookUp.Doors.MainDoor : null;

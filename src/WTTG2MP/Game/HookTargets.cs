@@ -176,7 +176,51 @@ namespace WTTG2MP.Game
             // rotation at the dead drop sit in PowerBehaviour.Update and BreatherManager.PlayerSpawnedToDeadDrop, skipped above.
             if (GameCompat.Plus)
             {
-                SkipPlus(l, "BombMakerManager", "no Bomb Maker of its own", "Update", "ReleaseTheBombMaker", "ReleaseTheBombMakerInstantly");
+                SkipPlus(l, "BombMakerManager", "no Bomb Maker of its own", "Update", "ReleaseTheBombMaker", "ReleaseTheBombMakerInstantly",
+                    "ReleaseTheBombMakerFastDBG", "BombMakerPresence", "TriggerAutoPCLeave");
+                l.Add(PlusHook("BombMakerManager", "triggerSulphurTimesUp", "WTTG2+ P2: guest skip; host Bomb Maker sulphur check",
+                    typeof(BombMakerPatches), "SulphurTimesUpPrefix", "SulphurTimesUpPostfix"));
+                l.Add(PlusSkipAndPost("BombMakerManager", "triggerBombMakerKill", "WTTG2+ P2: guest skip; host Bomb Maker ambush armed",
+                    typeof(BombMakerPatches), "KillArmedPostfix"));
+                l.Add(PlusSkipAndPost("BombMakerManager", "ClearPresenceState", "WTTG2+ P2: guest skip; host Bomb Maker presence end",
+                    typeof(BombMakerPatches), "ClearPresencePostfix"));
+                l.Add(PlusHook("BombMakerManager", "PlayLaugh", "WTTG2+ P2: host Bomb Maker laugh cue",
+                    typeof(BombMakerPatches), null, "LaughPostfix"));
+                l.Add(PlusHook("BombMakerManager", "PlayExplosion", "WTTG2+ P2: host Bomb Maker distant explosion 1 cue",
+                    typeof(BombMakerPatches), null, "Explosion1Postfix"));
+                l.Add(PlusHook("BombMakerManager", "PlayExplosion2", "WTTG2+ P2: host Bomb Maker distant explosion 2 cue",
+                    typeof(BombMakerPatches), null, "Explosion2Postfix"));
+                l.Add(PlusSkipAndPost("BombMakerDeskPresence", "AddComputerPresence", "WTTG2+ P2: guest skip; host Bomb Maker presence armed",
+                    typeof(BombMakerPatches), "PresenceArmedPostfix"));
+                l.Add(PlusSkipAndPost("BombMakerDeskPresence", "TriggerPresence", "WTTG2+ P2: guest skip; host Bomb Maker presence talk",
+                    typeof(BombMakerPatches), "PresenceTalkPostfix"));
+                SkipPlus(l, "BombMakerDeskJumper", "no Bomb Maker PC kill of its own", "AddComputerJump");
+                l.Add(PlusSkipAndPost("BombMakerDeskJumper", "TriggerJump", "WTTG2+ P2: guest skip; host Bomb Maker PC kill",
+                    typeof(BombMakerPatches), "PcKillPostfix"));
+                SkipPlus(l, "BombMakerBehaviour", "no Bomb Maker door kill of its own", "StageBombMakerOutsideKill", "stageApartmentJump", "stageFloor8Jump", "stageFloor1Jump");
+                l.Add(PlusHook("BombMakerApartmentJump", "ShoulderRotate", "WTTG2+ P2: host Bomb Maker main door kill",
+                    typeof(BombMakerPatches), null, "DoorKillPostfix"));
+                l.Add(PlusHook("BombMakerBehindJump", "ElbowRot", "WTTG2+ P2: host Bomb Maker hallway kill",
+                    typeof(BombMakerPatches), null, "HallKillPostfix"));
+                l.Add(PlusHook("HitmanBehaviour", "GunFlashBombMaker", "WTTG2+ P2: host Bomb Maker gunshot cue",
+                    typeof(BombMakerPatches), null, "GunshotPostfix"));
+                l.Add(Property(typeof(EnemyManager), "BombMakerManager", "WTTG2+ P2: Bomb Maker manager singleton"));
+                l.Add(PlusProp("BombMakerManager", "IsBombMakerActive", "WTTG2+ P2: Bomb Maker released state"));
+                foreach (string f in new[] { "SulphurTaken", "sulphurActive", "sulphurTimeStamp", "sulphurWindow", "packageHub", "explosionHub1", "explosionHub2" })
+                    l.Add(PlusField("BombMakerManager", f, "WTTG2+ P2: Bomb Maker timer and audio hubs"));
+                l.Add(PlusMethod("BombMakerManager", "DevEnemyTimerChange", "WTTG2+ P2: Bomb Maker timer hurry"));
+                foreach (string f in new[] { "ArmBM", "hub" })
+                    l.Add(PlusField("BombMakerPresenceGunJump", f, "WTTG2+ P2: Bomb Maker desk presence arm and hub"));
+                foreach (string f in new[] { "BMNeck", "BMShoulder", "MouthTalkHub" })
+                    l.Add(PlusField("BombMakerYoureUseless", f, "WTTG2+ P2: Bomb Maker PC kill bones and hub"));
+                l.Add(PlusField("BombMakerApartmentJump", "shoulderBM", "WTTG2+ P2: Bomb Maker apartment kill bone"));
+                l.Add(PlusField("BombMakerBehindJump", "elbowBM", "WTTG2+ P2: Bomb Maker hallway kill bone"));
+                l.Add(PlusField("BombMakerRecolorer", "chosenMat", "WTTG2+ P2: Bomb Maker suit material"));
+                foreach (string f in new[] { "BombMakerPresence", "BombMakerPCKill", "BombMakerApartmentJump", "BombMakerHallwayJump" })
+                    l.Add(PlusField("CustomObjectLookUp", f, "WTTG2+ P2: Bomb Maker mirror puppet prefabs"));
+                foreach (string f in new[] { "bombmaker", "bombmakertalk", "explosion", "youreuseless" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Bomb Maker audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "BOMB_MAKER", Core.State.EnemySet.BombMaker, "WTTG2+ P2: Bomb Maker enemy state id"));
                 SkipPlus(l, "KidnapperManager", "no Kidnapper of its own", "Update", "ReleaseKidnapper", "ExecutePowerOffEvent", "Jumps_PIKO");
                 l.Add(PlusSkipAndPost("KidnapperManager", "AddKidnapperPowerEvent", "WTTG2+ P2: guest skip; host Kidnapper blackout start",
                     typeof(KidnapperPatches), "PowerEventPostfix"));

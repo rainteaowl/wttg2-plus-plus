@@ -233,6 +233,7 @@ namespace WTTG2MP.Game.UI
                 legendKinds.Add(MarkerKind.Executioner);
                 legendKinds.Add(MarkerKind.Kidnapper);
                 legendKinds.Add(MarkerKind.Tanner);
+                legendKinds.Add(MarkerKind.BombMaker);
             }
             foreach (MarkerKind k in legendKinds)
             {

@@ -387,7 +387,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (hub != null && knock != null && knock.AudioClip != null) hub.KillSound(knock.AudioClip);
         }
 
-        public string PlayCue(ThreatPhase phase, ThreatStep step, bool consoleView)
+        public string PlayCue(ThreatPhase phase, ThreatStep step, string detail, bool consoleView)
         {
             EnsureBound();
             Component fig = BehaviourInstance();

@@ -433,7 +433,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (door != null && door.AudioClip != null) guestSoundHub.KillSound(door.AudioClip);
         }
 
-        public string PlayCue(ThreatPhase phase, ThreatStep step, bool consoleView)
+        public string PlayCue(ThreatPhase phase, ThreatStep step, string detail, bool consoleView)
         {
             EnsureBound();
             if (phase == ThreatPhase.End)

@@ -192,15 +192,15 @@ namespace WTTG2MP.Core.Tests
             Assert.True(guest.IsActive(ThreatKind.Executioner));
             Assert.Equal(ThreatStep.ExecutionerWhistle, guest.StepOf(ThreatKind.Executioner));
 
-            // Reconcile follows Executioner (even behind another enemy) but leaves untracked P2 enemies (e.g. Bomb Maker) alone
+            // Reconcile follows Executioner (even behind another enemy) but leaves untracked P2 enemies (e.g. Delfalco) alone
             var rec = new ThreatTracker { ReconcileAfter = 2.0 };
             var events = new List<ThreatEvent>();
-            uint more = EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.BombMaker);
+            uint more = EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.Delfalco);
             rec.Reconcile(ThreatBoard.EnemyCult, more, 10.0, events);
             rec.Reconcile(ThreatBoard.EnemyCult, more, 12.1, events);
             Assert.Contains(events, e => e.Kind == ThreatKind.Cult && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
-            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.BombMaker);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Delfalco);
 
             events.Clear();
             rec.Reconcile(ThreatBoard.EnemyIdle, 0u, 20.0, events);
@@ -273,15 +273,15 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(ThreatKind.Kidnapper, ThreatText.KillerOf("you have been kidnapped"));
             Assert.Equal("THE HACKER IS DEAD (YOU HAVE BEEN KIDNAPPED)", ThreatText.KillBanner("YOU HAVE BEEN KIDNAPPED"));
 
-            // Reconcile tracks Kidnapper alongside Executioner, while leaving Bomb Maker untouched
+            // Reconcile tracks Kidnapper alongside Executioner, while leaving Delfalco untouched
             var rec = new ThreatTracker { ReconcileAfter = 2.0 };
             var events = new List<ThreatEvent>();
-            uint more = EnemySet.Of(EnemySet.Kidnapper) | EnemySet.Of(EnemySet.BombMaker);
+            uint more = EnemySet.Of(EnemySet.Kidnapper) | EnemySet.Of(EnemySet.Delfalco);
             rec.Reconcile(EnemySet.Executioner, more, 10.0, events);
             rec.Reconcile(EnemySet.Executioner, more, 12.1, events);
             Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Kidnapper && e.Phase == ThreatPhase.Start);
-            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.BombMaker);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Delfalco);
 
             // Step-specific banners
             uint kidOnly = EnemySet.Of(EnemySet.Kidnapper);
@@ -378,6 +378,55 @@ namespace WTTG2MP.Core.Tests
             Assert.True(MapMarkers.ThreatLive(MarkerKind.Tanner, ThreatBoard.EnemyCult, EnemySet.Of(ThreatBoard.EnemyCult) | tannerOnly, false));
             Assert.Equal("T", Palette.MarkerLetter(MarkerKind.Tanner));
             Assert.Equal(Palette.MarkerSlot(MarkerKind.Tanner).Value.RgbaHex(), Palette.Marker(MarkerKind.Tanner).RgbaHex());
+        }
+
+        [Fact]
+        public void Bomb_maker_tracker_warnings_banners_logs_kill_text_and_map_marker()
+        {
+            Assert.Equal(ThreatKind.BombMaker, ThreatText.KillerOf("YOU WERE USELESS TO THE BOMB MAKER"));
+            Assert.Equal("THE HACKER IS DEAD (YOU WERE USELESS TO THE BOMB MAKER)", ThreatText.KillBanner("YOU WERE USELESS TO THE BOMB MAKER"));
+
+            // Warnings (ambient laugh/explosion, sulphur taken, keypad delay) pass through every time without marking Bomb Maker active
+            var tracker = new ThreatTracker();
+            Assert.True(tracker.Apply(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerSulphurTaken, null));
+            Assert.True(tracker.Apply(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerExplosion, "1"));
+            Assert.True(tracker.Apply(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerExplosion, "2"));
+            Assert.False(tracker.IsActive(ThreatKind.BombMaker));
+            Assert.Equal("A distant explosion shook the building",
+                ThreatBoard.Describe(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerExplosion, "1", false));
+            Assert.Equal("The Bomb Maker took a sulphur box",
+                ThreatBoard.Describe(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerSulphurTaken, null, false));
+
+            // Reconcile tracks Bomb Maker
+            var rec = new ThreatTracker { ReconcileAfter = 2.0 };
+            var events = new List<ThreatEvent>();
+            rec.Reconcile(EnemySet.BombMaker, 0u, 10.0, events);
+            rec.Reconcile(EnemySet.BombMaker, 0u, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.BombMaker && e.Phase == ThreatPhase.Start);
+
+            // Step-specific banners
+            uint bmOnly = EnemySet.Of(EnemySet.BombMaker);
+            Assert.Equal("The Bomb Maker is here", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None, ThreatStep.None));
+            Assert.Equal("The Bomb Maker is at the desk", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None, ThreatStep.BombMakerPresenceTalk));
+            Assert.Equal("The Bomb Maker is hunting the hacker", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None, ThreatStep.BombMakerAmbushArmed));
+            Assert.Equal("The Bomb Maker is behind the hacker", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None, ThreatStep.BombMakerPcKill));
+            Assert.Equal("The Bomb Maker is at the main door", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None, ThreatStep.BombMakerDoorKill));
+            Assert.Equal("The Bomb Maker is in the hallway", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None, ThreatStep.BombMakerHallKill));
+
+            tracker.Apply(ThreatKind.BombMaker, ThreatPhase.Step, ThreatStep.BombMakerPresenceTalk, null);
+            Assert.Equal("The Bomb Maker is at the desk", ThreatBoard.PlusBanner(null, EnemySet.BombMaker, bmOnly, false, tracker));
+
+            // Map markers (all four puppet ids map to BombMaker) and palette
+            foreach (string id in new[] { "PlusBmPresence", "PlusBmPcKill", "PlusBmAptKill", "PlusBmHallKill" })
+            {
+                MarkerKind k;
+                Assert.True(MapMarkers.KindOfActor(id, out k), id);
+                Assert.Equal(MarkerKind.BombMaker, k);
+            }
+            Assert.Equal(ThreatKind.BombMaker, MapMarkers.ThreatOf(MarkerKind.BombMaker));
+            Assert.Equal("Bomb Maker", MapMarkers.KindName(MarkerKind.BombMaker));
+            Assert.Equal("M", Palette.MarkerLetter(MarkerKind.BombMaker));
+            Assert.Equal(Palette.MarkerSlot(MarkerKind.BombMaker).Value.RgbaHex(), Palette.Marker(MarkerKind.BombMaker).RgbaHex());
         }
 
         [Fact]

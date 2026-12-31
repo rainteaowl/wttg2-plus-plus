@@ -84,6 +84,18 @@ namespace WTTG2MP.Core.State
         TannerDoorStalk = 77,
         TannerDeskJump = 78,
         TannerDoorJump = 79,
+        // WTTG2+ Bomb Maker (P2, protocol 1.18)
+        BombMakerPresenceArmed = 80,
+        BombMakerPresenceTalk = 81,
+        BombMakerAmbushArmed = 82,
+        BombMakerPcKill = 83,
+        BombMakerDoorKill = 84,
+        BombMakerHallKill = 85,
+        BombMakerSulphurTaken = 86,
+        BombMakerKeypadDelay = 87,
+        BombMakerLaugh = 88,
+        BombMakerExplosion = 89,
+        BombMakerGunshot = 90,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -300,6 +312,7 @@ namespace WTTG2MP.Core.State
             if (r.Contains("WAITING ROOM")) return ThreatKind.Executioner;
             if (r.Contains("KIDNAPPED")) return ThreatKind.Kidnapper;
             if (r.Contains("STATISTIC")) return ThreatKind.Tanner;
+            if (r.Contains("BOMB MAKER")) return ThreatKind.BombMaker;
             return ThreatKind.None;
         }
 
@@ -362,6 +375,17 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.TannerDoorStalk: return "Tanner is waiting outside the main door";
                 case ThreatStep.TannerDeskJump: return "Tanner ambushed the hacker at the desk";
                 case ThreatStep.TannerDoorJump: return "Tanner broke in through the main door";
+                case ThreatStep.BombMakerPresenceArmed: return "The Bomb Maker is waiting behind the desk";
+                case ThreatStep.BombMakerPresenceTalk: return "The Bomb Maker is threatening the hacker at the desk";
+                case ThreatStep.BombMakerAmbushArmed: return "The Bomb Maker is waiting to ambush the hacker";
+                case ThreatStep.BombMakerPcKill: return "The Bomb Maker ambushed the hacker at the desk";
+                case ThreatStep.BombMakerDoorKill: return "The Bomb Maker ambushed the hacker at the main door";
+                case ThreatStep.BombMakerHallKill: return "The Bomb Maker ambushed the hacker in the hallway";
+                case ThreatStep.BombMakerSulphurTaken: return "The Bomb Maker took a sulphur box";
+                case ThreatStep.BombMakerKeypadDelay: return "The locked keypad delayed the Bomb Maker";
+                case ThreatStep.BombMakerLaugh: return "A laugh echoed in the apartment";
+                case ThreatStep.BombMakerExplosion: return "A distant explosion shook the building";
+                case ThreatStep.BombMakerGunshot: return "A gunshot rang out";
                 default: return null;
             }
         }

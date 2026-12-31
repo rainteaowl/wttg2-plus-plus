@@ -3386,3 +3386,22 @@ every console, the Assistant, the director's summary and the rival panel read). 
   Spatial cues play `WindowKnockSFX`, `laughSFX`, and `havingFunSFX` on `TannerBehaviour.voiceHub`; console-view cues play
   `JumpSFX` and `NeedleSFX`. Guest kill-switch skips all scheduling, visit and kill entry points on `TannerManager` and
   `TannerBehaviour`.
+
+### R168. WTTG2+ P2 Bomb Maker sync (31 Dec 2026)
+- **Adapter & lifecycle (`BombMakerAdapter`, `BombMakerPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `BombMaker`, `ThreatStep` adds `80..90`, `MarkerKind.BombMaker` uses letter `M` and
+  `Palette.SlotAccent`). Lifecycle reads `Absent` on Casual, `Removed` via `TarotVengeance.Killed`, `Visiting` when
+  `ENEMY_STATE.BOMB_MAKER` is held (desk presence or ambush), `Released` with sulphur timer when `IsBombMakerActive` is
+  true, and `Waiting` before visiting his site.
+- **Four dynamic prefab puppets with bone SubPoses and suit colour.** Bomb Maker instantiates four separate DOTween-animated
+  prefabs (`BombMakerPresence`, `BombMakerPCKill`, `BombMakerApartmentJump`, `BombMakerHallwayJump`). `BombMakerAdapter`
+  mirrors them via `PlusBmPresence`, `PlusBmPcKill`, `PlusBmAptKill`, and `PlusBmHallKill`, passing their animated child
+  bones (`ArmBM`, `BMNeck`/`BMShoulder`, `shoulderBM`, `elbowBM`) as `ActorDef.Subs` and applying
+  `BombMakerRecolorer.chosenMat` to `SuitGEO01` on each guest puppet so Normal/1337 (blue) and Nightmare (red) match.
+- **Ambient/sulphur warnings and audio cues.** Non-visiting events (sulphur taken, keypad delay, apartment laugh, distant
+  explosions 1/2, and kill gunshot) use `ThreatPhase.Warning` with a `ThreatStep` (`ThreatBoard.Describe` resolves
+  step-bearing warnings via `ThreatText.Step`) so they log and replay spatial cues on `BombMakerManager`'s `packageHub`,
+  `explosionHub1`, and `explosionHub2` without falsely marking Bomb Maker as visiting. `ThreatCues.Play` and
+  `IPlusEnemyAdapter.PlayCue` now forward `ThreatEventMsg.Detail` so explosion hub 1 vs 2 matches the host. Guest
+  kill-switch skips all scheduling, presence, sulphur and kill entry points on `BombMakerManager`,
+  `BombMakerDeskPresence`, `BombMakerDeskJumper`, and `BombMakerBehaviour`.
