@@ -377,6 +377,11 @@ namespace WTTG2MP.Game.Mirror.Threats
                 foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                     if (smr.gameObject.name == "SuitGEO01") smr.material = suit;
             }
+            // WTTG2+ shows the bullet and the mouth with SetActive, the mirror only toggles Renderer.enabled (the host sends
+            // enabled && activeInHierarchy): activate every renderer's script-free objects, the loop below hides them (R175)
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+                for (Transform t = r.transform; t != null && t != go.transform; t = t.parent)
+                    if (!t.gameObject.activeSelf && t.GetComponent<MonoBehaviour>() == null) t.gameObject.SetActive(true);
             foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) col.enabled = false;
             foreach (Behaviour b in go.GetComponentsInChildren<Behaviour>(true))
                 if (!(b is Animator) && !(b is AudioHubObject)) b.enabled = false;

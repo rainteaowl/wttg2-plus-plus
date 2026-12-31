@@ -3512,6 +3512,9 @@ every console, the Assistant, the director's summary and the rival panel read). 
   and `wttg1_laugh` for `BreatherFloor8Jump` in console view.
 - **Watchdog unchanged.** WTTG2+ holds other than the doll maker's stay backed (R146; narrowed by R176). The adapters' `Backing` text is
   diagnostic only.
+- **Bomb Maker bullet and mouth.** WTTG2+ shows them with `SetActive`, the guest puppet only gets `Renderer.enabled`.
+  The guest puppet starts every script-free object above a renderer active, with the renderer off, so the host's
+  enabled-and-active bit shows them.
 
 ### R176. WTTG2+ watchdog judges the tracked P2 enemies (31 Dec 2026)
 - **Problem.** `ThreatHold.Backing` turned an unbacked WTTG2+ hold into "WTTG2+ (state)", and the Bomb Maker, New Noir
