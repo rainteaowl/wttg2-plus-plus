@@ -3459,3 +3459,18 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `BreatherNightNightJumper`, `BreatherFloor8Trigger` and `LucasLaserManager`.
 - **P2 complete (code).** All seven steps of P2 (R165-R171) are built and verified against both the original game and
   WTTG2+ builds/hook tables; two-player in-game playtesting remains.
+
+### R172. WTTG2+ backed threats survive a missing enemy mutex (31 Dec 2026)
+- **Problem.** `ThreatTracker.Reconcile` ends a running tracked threat whose `ENEMY_STATE` bit has been missing from the
+  mutex for `ReconcileAfter`. WTTG2+ holds some visits without the mutex: Delfalco's hallway camera trap
+  (`DelfalcoBehaviour` never sets `ENEMY_STATE.DELFALCO` for it; it ends with `CamsClosed` -> `DeSpawn`) and Lucas's
+  laser sweep (`LucasLaserManager` runs after the hitman's mutex is dropped). The operator saw them end about 2 s after
+  they started.
+- **Decision.** `Reconcile` takes an extra `backedKinds` set (`ThreatTracker.KindBit`). A running backed threat is not
+  ended for a missing mutex; it ends through its own End event, or by reconcile once the backing goes away. A mutex
+  still starts a threat as before, and the old overloads pass no backing. The host computes the set each frame in
+  `PlusEnemyRegistry.ReconcileBacked` from the same game flags the adapters read: `DelfalcoAdapter.CamTrapShown`
+  (`stagedCamsTrap` and `hasAppearedOnCams` with Delfalco away from his parking spot at the origin, because
+  `hasAppearedOnCams` is never reset) and `LucasLaserManager.laserActive`. It is always empty on the original game.
+- **Lifecycle.** `DelfalcoAdapter.ReadState` reports the camera trap as `Visiting` under the same condition, not just
+  while `stagedCamsTrap` is set: that flag is on long before the hacker opens the cameras, while Delfalco is still parked.

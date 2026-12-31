@@ -594,5 +594,55 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(17, ProtocolInfo.RequiredGuestMinor(ModeId.Guard, false, true));
             Assert.Equal(4, ProtocolInfo.RequiredGuestMinor(ModeId.Operator, false, false));
         }
+        [Fact]
+        public void Reconcile_keeps_a_backed_threat_without_the_mutex()
+        {
+            // R172: Delfalco's camera trap and Lucas's laser run without the enemy mutex
+            Assert.Equal(0u, ThreatTracker.KindBit(ThreatKind.None));
+            Assert.NotEqual(ThreatTracker.KindBit(ThreatKind.Delfalco), ThreatTracker.KindBit(ThreatKind.Hitman));
+            uint backed = ThreatTracker.KindBit(ThreatKind.Delfalco) | ThreatTracker.KindBit(ThreatKind.Hitman);
+
+            var rec = new ThreatTracker { ReconcileAfter = 2.0 };
+            var events = new List<ThreatEvent>();
+            Assert.True(rec.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoCamTrap, null));
+            Assert.True(rec.Apply(ThreatKind.Hitman, ThreatPhase.Start, ThreatStep.None, null));
+            Assert.True(rec.Apply(ThreatKind.Hitman, ThreatPhase.Step, ThreatStep.HitmanLaserSweep, null));
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, backed, 10.0, events);
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, backed, 12.1, events);
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, backed, 30.0, events);
+            Assert.Empty(events);
+            Assert.True(rec.IsActive(ThreatKind.Delfalco));
+            Assert.Equal(ThreatStep.DelfalcoCamTrap, rec.StepOf(ThreatKind.Delfalco));
+            Assert.True(rec.IsActive(ThreatKind.Hitman));
+
+            // the backing goes away (laser gone): the missing mutex ends it after ReconcileAfter, as before
+            uint delfalcoOnly = ThreatTracker.KindBit(ThreatKind.Delfalco);
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, delfalcoOnly, 40.0, events);
+            Assert.Empty(events);
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, delfalcoOnly, 42.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Hitman && e.Phase == ThreatPhase.End);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Delfalco);
+            Assert.False(rec.IsActive(ThreatKind.Hitman));
+            Assert.True(rec.IsActive(ThreatKind.Delfalco));
+
+            // an unbacked step without the mutex still ends, through the old overload too
+            events.Clear();
+            var plain = new ThreatTracker { ReconcileAfter = 2.0 };
+            Assert.True(plain.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoCamTrap, null));
+            plain.Reconcile(ThreatBoard.EnemyIdle, 0u, 10.0, events);
+            plain.Reconcile(ThreatBoard.EnemyIdle, 0u, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Delfalco && e.Phase == ThreatPhase.End);
+            Assert.False(plain.IsActive(ThreatKind.Delfalco));
+
+            // the mutex still starts a threat, backed or not
+            events.Clear();
+            var start = new ThreatTracker { ReconcileAfter = 2.0 };
+            uint more = EnemySet.Of(EnemySet.Delfalco);
+            start.Reconcile(ThreatBoard.EnemyHitman, more, backed, 10.0, events);
+            start.Reconcile(ThreatBoard.EnemyHitman, more, backed, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Hitman && e.Phase == ThreatPhase.Start);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Delfalco && e.Phase == ThreatPhase.Start);
+            Assert.True(start.IsActive(ThreatKind.Delfalco));
+        }
     }
 }
