@@ -3474,3 +3474,12 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `hasAppearedOnCams` is never reset) and `LucasLaserManager.laserActive`. It is always empty on the original game.
 - **Lifecycle.** `DelfalcoAdapter.ReadState` reports the camera trap as `Visiting` under the same condition, not just
   while `stagedCamsTrap` is set: that flag is on long before the hacker opens the cameras, while Delfalco is still parked.
+
+### R173. WTTG2+ Bomb Maker keypad delay is read from the retry window (31 Dec 2026)
+- **Problem.** The host reported "keypad delayed the Bomb Maker" whenever a sulphur check took nothing while the stock
+  was empty and the keypad locked. `BombMakerManager.triggerSulphurTimesUp` also gives up for other reasons: Casual,
+  `TarotVengeance.Killed`, another enemy or a lock, power off or a hack (40 s retry), and the dead drop (10 s retry).
+- **Decision.** The postfix reports the keypad delay only when the call wrote a new `sulphurTimeStamp` with a
+  `sulphurWindow` of at least 100 s. Only the locked-keypad branch re-arms the timer with a window that long
+  (120-150 s); the other retries are shorter, and the early exits leave both fields alone. The sulphur-taken warning
+  still comes first, because the cool-down set after a take can also be long.

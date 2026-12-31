@@ -1090,7 +1090,6 @@ namespace WTTG2MP.Game.Mirror
 
         static object RouterIns() { EnsureBound(); return LiveObj(routerIns != null ? routerIns.GetValue(null) : null); }
         static object SulphurPkgIns() { EnsureBound(); return LiveObj(sulphurPkgIns != null ? sulphurPkgIns.GetValue(null) : null); }
-        public static int SulphurCount() { EnsureBound(); return sulphurAmountRef != null ? sulphurAmountRef() : 0; }
         static object TarotIns() { EnsureBound(); return LiveObj(tarotIns != null ? tarotIns.GetValue(null) : null); }
         static object TarotAnimIns() { EnsureBound(); return LiveObj(tarotAnimIns != null ? tarotAnimIns.GetValue(null) : null); }
 

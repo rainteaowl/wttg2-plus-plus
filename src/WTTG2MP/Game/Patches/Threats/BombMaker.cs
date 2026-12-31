@@ -15,27 +15,29 @@ namespace WTTG2MP.Game.Patches.Threats
         internal struct SulphurCheckState
         {
             public int Taken;
-            public int Stock;
-            public bool KeypadLocked;
+            public bool StampKnown;
+            public float Stamp;
         }
+
+        // Only the locked-keypad branch of triggerSulphurTimesUp re-arms the sulphur timer with a window this long. The
+        // other retries (busy/power/hack, dead drop) use much shorter ones, and the Casual/vengeance exits leave it alone.
+        const float KeypadDelayMinWindow = 100f;
 
         // BombMakerManager.triggerSulphurTimesUp()
         public static bool SulphurTimesUpPrefix(object __instance, MethodBase __originalMethod, out SulphurCheckState __state)
         {
+            __state = default(SulphurCheckState);
             if (GuestSchedulers.Active() && !GuestSchedulers.Lifted(__originalMethod))
             {
-                __state = default(SulphurCheckState);
                 GuestSchedulers.Count(__originalMethod);
                 return false;
             }
-            __state = OperatorFeed.HostActive()
-                ? new SulphurCheckState
-                {
-                    Taken = BombMakerAdapter.SulphurTaken(__instance),
-                    Stock = BuildingObjects.SulphurCount(),
-                    KeypadLocked = BuildingObjects.KeypadLocked(),
-                }
-                : default(SulphurCheckState);
+            if (OperatorFeed.HostActive())
+            {
+                float window;
+                __state.Taken = BombMakerAdapter.SulphurTaken(__instance);
+                __state.StampKnown = BombMakerAdapter.SulphurRetry(__instance, out __state.Stamp, out window);
+            }
             return true;
         }
 
@@ -47,7 +49,10 @@ namespace WTTG2MP.Game.Patches.Threats
                 OperatorFeed.Add(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerSulphurTaken, null);
                 return;
             }
-            if (__state.Stock <= 0 && __state.KeypadLocked && !GameCompat.HasEnemy((ENEMY_STATE)EnemySet.BombMaker))
+            // The call re-armed the timer (new stamp) with the long keypad window: the locked keypad stopped him.
+            float stamp, window;
+            if (__state.StampKnown && BombMakerAdapter.SulphurRetry(__instance, out stamp, out window)
+                && stamp != __state.Stamp && window >= KeypadDelayMinWindow)
                 OperatorFeed.Add(ThreatKind.BombMaker, ThreatPhase.Warning, ThreatStep.BombMakerKeypadDelay, null);
         }
 

@@ -140,6 +140,17 @@ namespace WTTG2MP.Game.Mirror.Threats
             return uo != null && mgrSulphurTakenRef != null ? mgrSulphurTakenRef(mgr) : 0;
         }
 
+        /// <summary>The manager's sulphur retry timestamp and window; false when they cannot be read.</summary>
+        internal static bool SulphurRetry(object mgr, out float stamp, out float window)
+        {
+            EnsureBound();
+            var uo = mgr as UnityEngine.Object;
+            bool ok = uo != null && mgrSulphurStampRef != null && mgrSulphurWindowRef != null;
+            stamp = ok ? mgrSulphurStampRef(mgr) : 0f;
+            window = ok ? mgrSulphurWindowRef(mgr) : 0f;
+            return ok;
+        }
+
         internal static bool IsVengeanceKilled()
         {
             EnsureBound();
