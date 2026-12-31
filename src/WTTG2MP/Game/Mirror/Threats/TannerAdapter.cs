@@ -306,7 +306,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             Component fig = BehaviourInstance();
             if (fig == null) return;
             Animator anim = behAcRef != null ? behAcRef(fig) : fig.GetComponent<Animator>();
-            if (anim != null) anim.applyRootMotion = false;
+            GuestSceneEdits.NoRootMotion(anim);
 
             guestFigDef = new ActorDef
             {
@@ -326,7 +326,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (syr != null)
             {
                 Animator sac = behSyringeAcRef != null ? behSyringeAcRef(fig) : syr.GetComponent<Animator>();
-                if (sac != null) sac.applyRootMotion = false;
+                GuestSceneEdits.NoRootMotion(sac);
                 into.Add(new ActorDef
                 {
                     Id = ActorSyringeId,

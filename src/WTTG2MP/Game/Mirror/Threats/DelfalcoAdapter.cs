@@ -302,7 +302,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             Component fig = BehaviourInstance();
             if (fig == null) return;
             Animator anim = behAnimRef != null ? behAnimRef(fig) : fig.GetComponent<Animator>();
-            if (anim != null) anim.applyRootMotion = false;
+            GuestSceneEdits.NoRootMotion(anim);
             into.Add(new ActorDef
             {
                 Id = ActorFigureId,

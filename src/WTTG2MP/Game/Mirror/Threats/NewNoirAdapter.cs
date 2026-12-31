@@ -231,7 +231,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (fem != null)
             {
                 Animator anim = femAnimRef != null ? femAnimRef(fem) : fem.GetComponent<Animator>();
-                if (anim != null) anim.applyRootMotion = false;
+                GuestSceneEdits.NoRootMotion(anim);
                 into.Add(new ActorDef
                 {
                     Id = ActorFemaleId,
@@ -256,7 +256,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (male != null)
             {
                 Animator anim = maleAnimRef != null ? maleAnimRef(male) : male.GetComponent<Animator>();
-                if (anim != null) anim.applyRootMotion = false;
+                GuestSceneEdits.NoRootMotion(anim);
                 into.Add(new ActorDef
                 {
                     Id = ActorMaleId,

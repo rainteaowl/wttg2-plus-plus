@@ -3518,6 +3518,9 @@ every console, the Assistant, the director's summary and the rival panel read). 
 - **Floor 8 Breather puppet.** Its trigger's `Awake` runs on activation even with the behaviour off (an inactive parent
   would only delay it), so the guest puts the previous `BreatherFloor8Trigger.me` back right after the spawn. The
   Executioner and Bomb Maker puppets need no such step: their prefabs' scripts have no `Awake`, `OnEnable` or `Start`.
+- **Guest scene edits undone.** The guest turns off the real laser's behaviours and colliders and the root motion of
+  pre-spawned enemy animators. `GuestSceneEdits` records each first original value, and the registry's world reset
+  puts them back and forgets them.
 
 ### R176. WTTG2+ watchdog judges the tracked P2 enemies (31 Dec 2026)
 - **Problem.** `ThreatHold.Backing` turned an unbacked WTTG2+ hold into "WTTG2+ (state)", and the Bomb Maker, New Noir

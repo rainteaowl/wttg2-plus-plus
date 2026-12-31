@@ -400,7 +400,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 GameObject jumpObj = nnJumpObjRef != null ? nnJumpObjRef(nn) : null;
                 Animator anim = nn.GetComponentInChildren<Animator>(true);
-                if (anim != null) anim.applyRootMotion = false;
+                GuestSceneEdits.NoRootMotion(anim);
                 into.Add(new ActorDef
                 {
                     Id = ActorNightNightId,
@@ -452,8 +452,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             GameObject laser = HostLaserObject();
             if (laser != null)
             {
-                foreach (Collider c in laser.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-                foreach (Behaviour b in laser.GetComponentsInChildren<Behaviour>(true)) b.enabled = false;
+                foreach (Collider c in laser.GetComponentsInChildren<Collider>(true)) GuestSceneEdits.Disable(c);
+                foreach (Behaviour b in laser.GetComponentsInChildren<Behaviour>(true)) GuestSceneEdits.Disable(b);
                 if (guestBaseLaserScale == Vector3.zero) guestBaseLaserScale = laser.transform.localScale;
                 into.Add(new ActorDef
                 {

@@ -152,6 +152,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             try { PhoneLaserMirror.ResetWorld(); }
             catch (Exception e) { MpLog.Warn("plus phone/laser reset failed: " + e.Message); }
+            try { GuestSceneEdits.Restore(); }
+            catch (Exception e) { MpLog.Warn("plus guest scene restore failed: " + e.Message); }
         }
 
         public static void RegisterActors(List<ActorDef> into, bool isHost)
