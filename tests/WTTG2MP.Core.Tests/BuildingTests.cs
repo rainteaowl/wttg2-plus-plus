@@ -1176,4 +1176,37 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(FeedBudget.MinHeight, h);
         }
     }
+
+    public class ParkedMarkerTests
+    {
+        [Fact]
+        public void Parked_points_are_the_origin_and_the_puppet_depths_only()
+        {
+            Assert.True(MapMarkers.IsParked(0f, 0f, 0f));
+            Assert.True(MapMarkers.IsParked(0.3f, -0.2f, 0.5f));
+            Assert.True(MapMarkers.IsParked(0f, -100f, 0f));
+            Assert.True(MapMarkers.IsParked(0f, -500f, 0f));
+            // positions the game really uses for these figures (Delfalco's alley, the floor 8 hallway, Noir's apartment)
+            Assert.False(MapMarkers.IsParked(25f, 0f, 199.8f));
+            Assert.False(MapMarkers.IsParked(24.35f, 39.6f, -6.29f));
+            Assert.False(MapMarkers.IsParked(-3.17f, 39.58f, -6.24f));
+        }
+
+        [Fact]
+        public void No_modelled_area_touches_the_parking_spots()
+        {
+            foreach (BuildingArea a in BuildingModel.Areas)
+            {
+                Assert.True(a.MinY >= -1f, a.Id);
+                // the area's nearest point to the origin is outside the parked radius
+                float dx = Math.Max(a.MinX, Math.Min(0f, a.MaxX));
+                float dy = Math.Max(a.MinY, Math.Min(0f, a.MaxY));
+                float dz = Math.Max(a.MinZ, Math.Min(0f, a.MaxZ));
+                Assert.False(MapMarkers.IsParked(dx, dy, dz), a.Id);
+                // every corner of the area is a real place
+                Assert.False(MapMarkers.IsParked(a.MinX, a.MinY, a.MinZ), a.Id);
+                Assert.False(MapMarkers.IsParked(a.MaxX, a.MaxY, a.MaxZ), a.Id);
+            }
+        }
+    }
 }

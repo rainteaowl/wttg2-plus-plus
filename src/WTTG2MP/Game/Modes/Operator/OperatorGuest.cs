@@ -256,8 +256,13 @@ namespace WTTG2MP.Game.Modes.Operator
         {
             ThreatEventsReceived++;
             if (!threats.Apply(e.Kind, e.Phase, e.Step, e.Detail)) return;
-            bool guardWorld = Plugin.Instance != null && Plugin.Instance.GuardGuest != null && Plugin.Instance.GuardGuest.Engaged;
-            if (!SoloEngaged && (Engaged || guardWorld)) ThreatCues.Play(e.Kind, e.Phase, e.Step, Engaged, e.Detail);
+            if (GameCompat.Plus)
+            {
+                // WTTG2+ (R165, R175): no cues in the solo test (the host's own game plays them), and the Guard guest hears them too
+                bool guardWorld = Plugin.Instance != null && Plugin.Instance.GuardGuest != null && Plugin.Instance.GuardGuest.Engaged;
+                if (!SoloEngaged && (Engaged || guardWorld)) ThreatCues.Play(e.Kind, e.Phase, e.Step, Engaged, e.Detail);
+            }
+            else if (Engaged) ThreatCues.Play(e.Kind, e.Phase, e.Step); // original game: as before the WTTG2+ enemies
             if (e.Phase == ThreatPhase.Kill)
             {
                 CutToHost();
@@ -567,6 +572,7 @@ namespace WTTG2MP.Game.Modes.Operator
                     MarkerKind k;
                     if (!MapMarkers.KindOfActor(d.Id, out k) || !MapMarkers.ThreatLive(k, enemy, allEnemies, threats.IsActive(MapMarkers.ThreatOf(k))) || !Shown(d)) continue;
                     Vector3 p = d.Root.position;
+                    if (MapMarkers.IsParked(p.x, p.y, p.z)) continue;
                     MapMarkers.Add(raw, map, k, null, p.x, p.y, p.z, BuildingModel.LocNone);
                 }
             if (hostState != null)

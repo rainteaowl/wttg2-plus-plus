@@ -1004,6 +1004,19 @@ namespace WTTG2MP.Core.State
             }
         }
 
+        /// <summary>Within this distance (m) of the world origin a figure is parked: the game's DeSpawn puts its figures there.</summary>
+        public const float ParkedRadius = 1f;
+
+        /// <summary>
+        /// A figure parked out of the building: at the origin (DeSpawn; the nearest modelled area, the floor 1 corridor, is
+        /// 4.4 m away and the lobby 7.7 m) or under every area (our puppets wait at y -100 / -500, the lowest area starts at
+        /// y -0.5). Such a point would clamp to floor 1 on the map (M6).
+        /// </summary>
+        public static bool IsParked(float x, float y, float z)
+        {
+            return y < -1f || x * x + y * y + z * z < ParkedRadius * ParkedRadius;
+        }
+
         /// <summary>Adds a marker for a world point (nothing when the point is off the map).</summary>
         public static void Add(List<MapMarker> into, BuildingMapLayout layout, MarkerKind kind, string label, float x, float y, float z, byte location)
         {
