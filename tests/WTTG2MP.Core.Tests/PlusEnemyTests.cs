@@ -48,6 +48,41 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void Enemy_states_accepts_a_newer_format_that_keeps_the_v1_layout()
+        {
+            var msg = new EnemyStatesMsg { Full = true };
+            msg.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Kidnapper, Phase = EnemyPhase.Released, Step = ThreatStep.None, TimerSeconds = 12f });
+            byte[] encoded = Codec.Encode(msg);
+            byte[] newer = new byte[encoded.Length + 3];
+            Array.Copy(encoded, newer, encoded.Length);
+            newer[2] = (byte)(EnemyStates.FormatVersion + 1); // byte 0 = MsgType, byte 1 = Full, byte 2 = FormatVersion
+            newer[encoded.Length] = 0x11;
+            newer[encoded.Length + 1] = 0x22;
+            newer[encoded.Length + 2] = 0x33;
+
+            MsgType t;
+            var back = (EnemyStatesMsg)Codec.Decode(newer, out t);
+            Assert.Equal(MsgType.EnemyStates, t);
+            Assert.True(back.Full);
+            Assert.True(msg.State.SameAs(back.State));
+        }
+
+        [Fact]
+        public void Timer_bucket_clamps_huge_timers_instead_of_overflowing()
+        {
+            var e = new EnemyLifecycleEntry { EnemyState = EnemySet.Kidnapper, Phase = EnemyPhase.Released, TimerSeconds = float.MaxValue };
+            Assert.Equal(int.MaxValue, e.TimerBucket);
+            e.TimerSeconds = 3e9f;
+            Assert.Equal(int.MaxValue, e.TimerBucket);
+            e.TimerSeconds = 2.1f;
+            Assert.Equal(3, e.TimerBucket);
+            e.TimerSeconds = 0f;
+            Assert.Equal(0, e.TimerBucket);
+            e.TimerSeconds = float.NaN;
+            Assert.Equal(-1, e.TimerBucket);
+        }
+
+        [Fact]
         public void Enemy_states_rejects_malformed_wire_values()
         {
             MsgType t;

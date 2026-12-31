@@ -36,7 +36,8 @@ namespace WTTG2MP.Core.State
             get
             {
                 if (TimerSeconds < 0f || float.IsNaN(TimerSeconds) || float.IsInfinity(TimerSeconds)) return -1;
-                return (int)Math.Ceiling(TimerSeconds);
+                double s = Math.Ceiling(TimerSeconds);
+                return s >= int.MaxValue ? int.MaxValue : (int)s;
             }
         }
 
@@ -149,6 +150,7 @@ namespace WTTG2MP.Core.State
             }
         }
 
+        /// <summary>Reads a block written by <see cref="Write"/>. Like the other versioned Core blocks, a newer <see cref="FormatVersion"/> that keeps the v1 layout (including the fixed per-entry fields) and only appends fields after the entry list is accepted (trailing bytes are ignored by <see cref="Protocol.Codec.Decode"/>); version 0 is rejected.</summary>
         public void Read(BinaryReader r)
         {
             byte v = r.ReadByte();
