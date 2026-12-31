@@ -468,10 +468,14 @@ namespace WTTG2MP.Game.Mirror.Threats
 
         static GameObject SpawnInertFloor8Puppet(GameObject prefab)
         {
+            // Awake runs on activation even for a disabled behaviour and makes the puppet BreatherFloor8Trigger.me: put back
+            // whatever was there (R175)
+            object prevMe = f8MeField != null ? f8MeField.GetValue(null) : null;
             GameObject go = UnityEngine.Object.Instantiate(prefab, ParkedPos, Quaternion.identity);
             go.name = "WTTG2MP_" + ActorFloor8Id;
             go.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
             go.SetActive(true);
+            if (f8MeField != null) f8MeField.SetValue(null, prevMe);
             Component trig = f8Type != null ? go.GetComponentInChildren(f8Type, true) : null;
             guestF8JumpObj = trig != null && f8JumpObjRef != null ? f8JumpObjRef(trig) : null;
             if (guestF8JumpObj != null) guestF8JumpObj.SetActive(false);
