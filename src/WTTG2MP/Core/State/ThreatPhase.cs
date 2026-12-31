@@ -241,6 +241,23 @@ namespace WTTG2MP.Core.State
         /// <summary>The same with the enemies active besides the first one (WTTG2+).</summary>
         public void Reconcile(byte enemyState, uint moreEnemies, double now, List<ThreatEvent> events)
         {
+            Reconcile(enemyState, moreEnemies, 0u, now, events);
+        }
+
+        /// <summary>The bit of <paramref name="k"/> in a set of backed threats (see <see cref="Reconcile(byte, uint, uint, double, List{ThreatEvent})"/>).</summary>
+        public static uint KindBit(ThreatKind k)
+        {
+            int i = Index(k);
+            return i >= 0 ? 1u << i : 0u;
+        }
+
+        /// <summary>
+        /// The same with <paramref name="backedKinds"/> (<see cref="KindBit"/>): threats whose visit the game holds without
+        /// the mutex (Delfalco's camera trap, Lucas's laser after the keypad, R172). A running backed threat is not ended for
+        /// a missing mutex (it ends through its own End event); a mutex still starts a threat as before.
+        /// </summary>
+        public void Reconcile(byte enemyState, uint moreEnemies, uint backedKinds, double now, List<ThreatEvent> events)
+        {
             uint all = EnemySet.Of(enemyState) | moreEnemies;
             if (enemyState == ThreatBoard.EnemyLocked) return; // the ending: nothing runs any more, keep the last picture
             for (int i = 1; i <= MaxKind; i++)
@@ -253,7 +270,8 @@ namespace WTTG2MP.Core.State
                     continue;
                 }
                 bool mutex = EnemySet.Has(all, es);
-                bool disagree = mutex ? !active[i] : active[i] && kind != ThreatKind.DollMaker;
+                bool backed = (backedKinds & (1u << i)) != 0;
+                bool disagree = mutex ? !active[i] : active[i] && kind != ThreatKind.DollMaker && !backed;
                 if (!disagree)
                 {
                     disagreeSince[i] = -1;

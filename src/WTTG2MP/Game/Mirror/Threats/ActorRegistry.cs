@@ -82,8 +82,12 @@ namespace WTTG2MP.Game.Mirror.Threats
             byId.Clear();
         }
 
-        /// <summary>Finds every actor of the loaded world (inactive ones too); keeps the guest's root-motion switch.</summary>
-        public void Scan(bool isHost = false)
+        /// <summary>
+        /// Finds every actor of the loaded world (inactive ones too); keeps the guest's root-motion switch. With
+        /// <paramref name="withPlus"/> it also registers the WTTG2+ actors (R165), which on the guest side spawns puppets and
+        /// makes scene objects inert: only a mirror world may ask for that.
+        /// </summary>
+        public void Scan(bool isHost, bool withPlus)
         {
             var old = new Dictionary<string, ActorDef>(byId, StringComparer.Ordinal);
             Clear();
@@ -148,7 +152,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                     Depth = DepthOf(helper.transform),
                 });
             }
-            if (GameCompat.Plus)
+            if (GameCompat.Plus && withPlus)
             {
                 var plus = new List<ActorDef>();
                 PlusEnemyRegistry.RegisterActors(plus, isHost);
@@ -341,7 +345,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             int n = Math.Min(d.PartCount, s.PartCount);
             for (int i = 0; i < n; i++) d.SetPart(i, (s.Parts & (1UL << i)) != 0);
-            for (int i = n; i < d.PartCount; i++) d.SetPart(i, false);
+            // WTTG2+ dynamic actors only: the host sends no parts while its actor is despawned. Original-game actors keep
+            // their pre-P2 behaviour.
+            bool plus = PlusEnemyRegistry.IsPlusActorId(d.Id);
+            if (plus) for (int i = n; i < d.PartCount; i++) d.SetPart(i, false);
             if (d.WriteFlags != null) d.WriteFlags(s.Flags);
             for (int i = 0; i < d.Subs.Length && i < s.Subs.Count; i++)
             {
@@ -359,7 +366,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 a.applyRootMotion = false;
                 d.RootMotionOff = true;
             }
-            if (s.PartCount == 0 && s.Layers.Count == 0 && s.Params.Count == 0)
+            if (plus && s.PartCount == 0 && s.Layers.Count == 0 && s.Params.Count == 0)
             {
                 // Dynamic host actor was despawned/destroyed: reset puppet animator params and applied state so the next spawn transitions cleanly.
                 e.AppliedHash.Clear();

@@ -52,14 +52,14 @@ namespace WTTG2MP.Game.Patches.Threats
         public static bool CamsOpenedPrefix(object __instance, MethodBase __originalMethod, out bool __state)
         {
             if (SkipOnGuest(__originalMethod, out __state)) return false;
-            __state = OperatorFeed.HostActive() && DelfalcoAdapter.HasAppearedOnCams(__instance);
+            __state = OperatorFeed.HostActive() && DelfalcoAdapter.CamTrapShown(__instance);
             return true;
         }
 
         public static void CamsOpenedPostfix(object __instance, bool __state)
         {
             if (!OperatorFeed.HostActive() || __state) return;
-            if (DelfalcoAdapter.HasAppearedOnCams(__instance))
+            if (DelfalcoAdapter.CamTrapShown(__instance))
                 OperatorFeed.Step(ThreatKind.Delfalco, ThreatStep.DelfalcoCamTrap);
         }
 

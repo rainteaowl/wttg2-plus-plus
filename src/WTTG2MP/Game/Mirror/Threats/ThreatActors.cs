@@ -66,7 +66,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 rescanned = false;
                 lastEnemy = GameCompat.EnemyState;
                 lastEnemies = GameCompat.Enemies;
-                registry.Scan(true);
+                registry.Scan(true, true);
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
             }
             else if ((!rescanned && Time.realtimeSinceStartup - liveSince > RescanAfter)
@@ -77,7 +77,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 rescanned = true;
                 lastEnemy = GameCompat.EnemyState;
                 lastEnemies = GameCompat.Enemies;
-                registry.Scan(true);
+                registry.Scan(true, true);
                 if (registry.Count != before) MpLog.Info("enemy actors after rescan: " + registry.Count);
             }
             registry.RefreshDynamicHostActors();
@@ -123,6 +123,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         bool wasLive;
         bool active;
         float lastScan;
+        /// <summary>This live world is a guest mirror and its WTTG2+ guest actors were registered (B1: never elsewhere).</summary>
+        bool plusWorld;
 
         public ActorRegistry Registry { get { return registry; } }
         public ActorMirror Mirror { get { return mirror; } }
@@ -149,7 +151,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             applied.Clear();
             missingSince.Clear();
             warned.Clear();
-            PlusEnemyRegistry.StopAudio();
+            if (plusWorld) PlusEnemyRegistry.StopAudio();
         }
 
         public void Update(GuestMirror gm)
@@ -162,16 +164,27 @@ namespace WTTG2MP.Game.Mirror.Threats
                     wasLive = false;
                     registry.Clear();
                     Reset();
-                    PlusEnemyRegistry.ResetWorld();
+                    if (plusWorld) PlusEnemyRegistry.ResetWorld();
+                    plusWorld = false;
                 }
                 return;
             }
             if (!wasLive)
             {
                 wasLive = true;
-                registry.Scan(false);
+                // The guest's WTTG2+ actors spawn puppets and make scene objects inert: only in a mirror world, never in the
+                // host's, a versus or a single-player world (there the scan stays read-only, as for the original game).
+                plusWorld = gm.MirrorWorld;
+                registry.Scan(false, plusWorld);
                 lastScan = Time.realtimeSinceStartup;
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
+            }
+            else if (!plusWorld && gm.MirrorWorld)
+            {
+                // The world became a mirror after it went live: add its WTTG2+ guest actors now.
+                plusWorld = true;
+                registry.Scan(false, true);
+                lastScan = Time.realtimeSinceStartup;
             }
             active = gm.MirrorWorld && mirror.HasFull;
             if (active)
@@ -230,7 +243,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (unknown && t - lastScan > RescanInterval)
             {
                 lastScan = t;
-                registry.Scan(false);
+                registry.Scan(false, plusWorld);
             }
         }
 

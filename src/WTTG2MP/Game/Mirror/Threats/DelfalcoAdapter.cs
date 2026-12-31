@@ -21,6 +21,9 @@ namespace WTTG2MP.Game.Mirror.Threats
     {
         public const string ActorFigureId = "PlusDelfalco";
 
+        /// <summary>DeSpawn parks him at the world origin; anything within this radius is not in the building.</summary>
+        internal const float ParkedRadius = 5f;
+
         static readonly Renderer[] EmptyRenderers = new Renderer[0];
         static readonly Light[] EmptyLights = new Light[0];
         static readonly AnimatorControllerParameter[] EmptyParams = new AnimatorControllerParameter[0];
@@ -115,7 +118,22 @@ namespace WTTG2MP.Game.Mirror.Threats
             return uo != null && r != null && r(inst);
         }
 
-        internal static bool HasAppearedOnCams(object inst) { return ReadFlag(inst, behAppearedCamsRef); }
+        /// <summary>
+        /// His camera trap is shown: staged, and CamsOpened has put him in the hallway. hasAppearedOnCams is never reset by
+        /// the game, so a second trap is told apart by his position (DeSpawn parks him at the origin, the hallway is y 39).
+        /// </summary>
+        internal static bool CamTrapShown(object inst)
+        {
+            var c = inst as Component;
+            return c != null && ReadFlag(inst, behCamsTrapRef) && ReadFlag(inst, behAppearedCamsRef)
+                && c.transform.position.sqrMagnitude > ParkedRadius * ParkedRadius;
+        }
+
+        /// <summary>Host: the camera trap holds his visit without the enemy mutex (ThreatTracker.Reconcile backing, R172).</summary>
+        internal static bool CamTrapBacked()
+        {
+            return CamTrapShown(BehaviourInstance());
+        }
         internal static bool PatrolStarted(object inst) { return ReadFlag(inst, behPatrolRef); }
         internal static bool InApartment(object inst) { return ReadFlag(inst, behInAptRef); }
         internal static bool NoticedAlley(object inst) { return ReadFlag(inst, behNoticedAlleyRef); }
@@ -173,7 +191,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 || (behChasingRef != null && behChasingRef(fig))
                 || (behAlleyChaseRef != null && behAlleyChaseRef(fig))
                 || (behPatrolRef != null && behPatrolRef(fig))
-                || (behCamsTrapRef != null && behCamsTrapRef(fig));
+                || CamTrapShown(fig);
             if (visiting)
             {
                 entry.Phase = EnemyPhase.Visiting;

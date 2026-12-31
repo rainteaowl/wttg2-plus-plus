@@ -213,6 +213,21 @@ namespace WTTG2MP.Game.Mirror.Threats
             return PhoneLaserMirror.PlayCue(kind, phase, step, consoleView);
         }
 
+        /// <summary>
+        /// Host: the threats whose visit WTTG2+ holds without the enemy mutex, as <see cref="ThreatTracker.KindBit"/> bits
+        /// (Delfalco's shown camera trap, Lucas's laser sweep), so the mutex reconcile does not end them (R172).
+        /// </summary>
+        public static uint ReconcileBacked()
+        {
+            if (!GameCompat.Plus) return 0u;
+            uint bits = 0u;
+            try { if (DelfalcoAdapter.CamTrapBacked()) bits |= ThreatTracker.KindBit(ThreatKind.Delfalco); }
+            catch (Exception e) { MpLog.Warn("plus enemy Delfalco camera trap check failed: " + e.Message); }
+            try { if (PhoneLaserMirror.LaserBacked()) bits |= ThreatTracker.KindBit(ThreatKind.Hitman); }
+            catch (Exception e) { MpLog.Warn("plus phone/laser laser check failed: " + e.Message); }
+            return bits;
+        }
+
         public static string Backing(byte enemyState)
         {
             if (!GameCompat.Plus) return null;

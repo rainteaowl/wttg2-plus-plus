@@ -188,6 +188,17 @@ namespace WTTG2MP.Game.Mirror.Threats
             return (phoneMgr as UnityEngine.Object) != null && phoneKilledRef != null && phoneKilledRef(phoneMgr);
         }
 
+        /// <summary>
+        /// Host: Lucas's laser sweeps (SpawnLaser to DespawnLucasLaser). After the keypad despawn the game drops the hitman's
+        /// mutex before the laser comes, so this backs the Hitman threat in ThreatTracker.Reconcile (R172).
+        /// </summary>
+        internal static bool LaserBacked()
+        {
+            EnsureBound();
+            Component mgr = SingletonComp(laserInsField);
+            return mgr != null && laserActiveRef != null && laserActiveRef(mgr);
+        }
+
         static GameObject HostLaserObject()
         {
             Component mgr = SingletonComp(laserInsField);
