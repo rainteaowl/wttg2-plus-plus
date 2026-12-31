@@ -242,7 +242,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             boundHostNn = null;
             boundHostF8 = null;
             boundHostLaser = null;
-            hostBaseLaserZ = 0f;
+            // hostBaseLaserZ survives rescans (ResetWorld clears it): a rescan during a kill extension must not
+            // re-capture the stretched length as the base.
 
             hostPhoneDef = new ActorDef
             {
@@ -321,7 +322,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                     boundHostLaser = laser;
                     if (laser != null)
                     {
-                        if (hostBaseLaserZ <= 0f) hostBaseLaserZ = laser.transform.localScale.z;
                         hostLaserDef.Root = laser.transform;
                         hostLaserDef.Renderers = laser.GetComponentsInChildren<Renderer>(true);
                     }
@@ -335,6 +335,10 @@ namespace WTTG2MP.Game.Mirror.Threats
                     boundHostLaser = null;
                     ClearDef(hostLaserDef);
                 }
+                // Capture the sweep length only while the laser is parked: LucasLaserManager restores it on despawn,
+                // whereas an active laser may be mid kill extension.
+                if (hostBaseLaserZ <= 0f && boundHostLaser != null && !boundHostLaser.activeSelf)
+                    hostBaseLaserZ = boundHostLaser.transform.localScale.z;
             }
         }
 
