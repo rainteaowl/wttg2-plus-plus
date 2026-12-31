@@ -423,7 +423,7 @@ namespace WTTG2MP.Game
                     typeof(PhoneLaserPatches), "LaserKillPostfix"));
                 foreach (string f in new[] { "Ins", "myLaser", "laserActive" })
                     l.Add(PlusField("LucasLaserManager", f, "WTTG2+ P2: Lucas laser beam mirror"));
-                foreach (string f in new[] { "breather_hearyou", "breather_nightnight", "booooom" })
+                foreach (string f in new[] { "breather_hearyou", "breather_nightnight", "booooom", "wttg1_laugh" })
                     l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: phone Breather and Lucas laser audio cues"));
                 SkipPlus(l, "KeypadManager", "no keypad timer of its own", "Update");
                 SkipPlus(l, "RouterBehaviour", "no router jam timer of its own", "Update");
@@ -617,6 +617,9 @@ namespace WTTG2MP.Game
             l.Add(Property(typeof(DoorTrigger), "AudioHub", "host: operator's fake knock plays at the main door"));
             l.Add(Field(typeof(SoundLookUp), "LoudDoorBang", "fake knock sound"));
             l.Add(Field(typeof(SoundLookUp), "CantBuyItem", "operator ping sound on the host"));
+            l.Add(Field(typeof(SoundLookUp), "JumpHit1", "WTTG2+ P2: Bomb Maker console jump cue"));
+            l.Add(Field(typeof(SoundLookUp), "JumpHit4", "WTTG2+ P2: New Noir console jump cue"));
+            l.Add(Field(typeof(SoundLookUp), "JumpHit7", "WTTG2+ P2: Floor 8 Breather console jump cue"));
             l.Add(Method(typeof(baseController), "SetMasterLock", "operator: the guest's player is locked"));
             l.Add(Method(typeof(InteractionManager), "LockInteraction", "operator: the guest cannot click the world"));
             l.Add(Method(typeof(crossHairBehaviour), "HideCrossHairGroup", "operator: no crosshair on the console"));

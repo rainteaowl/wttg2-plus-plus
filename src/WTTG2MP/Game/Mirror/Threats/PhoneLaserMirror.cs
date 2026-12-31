@@ -60,7 +60,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, GameObject> laserObjRef;
         static AccessTools.FieldRef<object, bool> laserActiveRef;
 
-        static FieldInfo sndHearYou, sndNightNight, sndBoom;
+        static FieldInfo sndHearYou, sndNightNight, sndBoom, sndLaugh;
 
         // Host dynamic bindings
         static ActorDef hostPhoneDef, hostNnDef, hostF8Def, hostLaserDef;
@@ -141,6 +141,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 sndHearYou = AccessTools.Field(sndLookupType, "breather_hearyou");
                 sndNightNight = AccessTools.Field(sndLookupType, "breather_nightnight");
                 sndBoom = AccessTools.Field(sndLookupType, "booooom");
+                sndLaugh = AccessTools.Field(sndLookupType, "wttg1_laugh");
             }
         }
 
@@ -690,6 +691,14 @@ namespace WTTG2MP.Game.Mirror.Threats
                         AudioFileDefinition nnSnd = Sound(sndNightNight);
                         if (nnHub != null && nnSnd != null) nnHub.PlaySoundCustomDelay(nnSnd, 1.05f);
                         return "breather night-night jump";
+                    case ThreatStep.BreatherFloor8Jump:
+                        // the game's stairway jump plays these two in the hacker's ears (2D), so only the console view hears them
+                        if (!consoleView || GameManager.AudioSlinger == null) return null;
+                        if (LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit7 != null)
+                            GameManager.AudioSlinger.PlaySoundWithCustomDelay(LookUp.SoundLookUp.JumpHit7, 0.25f);
+                        AudioFileDefinition laugh = Sound(sndLaugh);
+                        if (laugh != null) GameManager.AudioSlinger.PlaySoundWithCustomDelay(laugh, 0.7f);
+                        return "breather floor 8 jump";
                     default:
                         return null;
                 }

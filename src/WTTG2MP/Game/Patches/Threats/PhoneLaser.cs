@@ -108,6 +108,9 @@ namespace WTTG2MP.Game.Patches.Threats
         {
             if (!OperatorFeed.HostActive()) return;
             OperatorFeed.Step(ThreatKind.Hitman, ThreatStep.HitmanLaserGone);
+            // DespawnLucasLaser ends the hitman's visit through HitManManager.LaserDespawned (it drops the mutex, not DeSpawn):
+            // end it here, as laserActive is already false, rather than wait for the mutex reconcile (R172)
+            OperatorFeed.Add(ThreatKind.Hitman, ThreatPhase.End);
         }
 
         // LucasLaserManager.ExplodeGameOver()
