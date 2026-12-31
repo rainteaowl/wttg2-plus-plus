@@ -473,7 +473,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (boundPc != null) return "BombMakerPCKill at " + boundPc.transform.position;
             if (boundApt != null) return "BombMakerApartmentJump at " + boundApt.transform.position;
             if (boundHall != null) return "BombMakerHallwayJump at " + boundHall.transform.position;
-            if (GameCompat.HasEnemy(bmEnemyEnum)) return "BombMaker active";
+            // presence and ambush both hold its power lock while staged on the desk or the doors, with no figure yet
+            if (GameCompat.PowerLockedBy(bmEnemyEnum)) return "BombMaker power lock (staged)";
             return null;
         }
 

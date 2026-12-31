@@ -258,7 +258,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 catch (Exception e)
                 {
                     MpLog.Warn("plus enemy " + a.Name + " backing check failed: " + e.Message);
-                    return null;
+                    return a.Name + " (check failed)"; // a failed check must not release a hold
                 }
             }
             try { return PhoneLaserMirror.Backing(enemyState); }

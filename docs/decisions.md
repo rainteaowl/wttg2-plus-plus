@@ -3510,5 +3510,17 @@ every console, the Assistant, the director's summary and the rival panel read). 
   mutex. The host sends Hitman End right after `HitmanLaserGone`. `laserActive` is already false then (R172), so this
   End replaces the later reconcile End instead of adding a second one. The guest plays the stairway jump's `JumpHit7`
   and `wttg1_laugh` for `BreatherFloor8Jump` in console view.
-- **Watchdog unchanged.** WTTG2+ holds other than the doll maker's stay backed (R146). The adapters' `Backing` text is
+- **Watchdog unchanged.** WTTG2+ holds other than the doll maker's stay backed (R146; narrowed by R176). The adapters' `Backing` text is
   diagnostic only.
+
+### R176. WTTG2+ watchdog judges the tracked P2 enemies (31 Dec 2026)
+- **Problem.** `ThreatHold.Backing` turned an unbacked WTTG2+ hold into "WTTG2+ (state)", and the Bomb Maker, New Noir
+  and Delfalco adapters fell back to "the enemy state is held", which is always true when the watchdog probes that state.
+  A stuck visit of these enemies was never released.
+- **Decision.** For an enemy with a P2 adapter, the adapter's `Backing` is the answer, and null means unbacked. WTTG2+
+  states without an adapter stay backed (R146). The fallbacks now read what the enemy is actually doing while no figure
+  is out: the Bomb Maker's own power lock (held by the desk presence and the ambush until they end), New Noir's power-on
+  visit flag on `PowerBehaviour` and the female's behind-jump flags, and Delfalco's chase, patrol, trap, alley and kill
+  flags. A failed check counts as backed, so an error never releases a hold.
+- The watchdog still releases only after a hold stays unbacked for its whole limit, and any backed probe restarts it.
+

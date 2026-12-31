@@ -38,6 +38,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, float> behFireStampRef, behFireWindowRef, behShortStampRef, behShortWindowRef;
         static AccessTools.FieldRef<object, bool> behChasingRef, behAlleyChaseRef, behPatrolRef, behCamsTrapRef, behAppearedCamsRef;
         static AccessTools.FieldRef<object, bool> behInAptRef, behNoticedAlleyRef, behDuringChaseKillRef, behStagedKillRef, behDuringKillRef;
+        static AccessTools.FieldRef<object, bool> behStageKillRef, behAlleyPatrolRef, behDumpsterRef;
         static AccessTools.FieldRef<object, bool> footRunningRef, footDismissRef;
         static MethodInfo behReleaseMethod, behCalledMethod, behTimerChangeMethod, vengeanceKilledMethod;
         static FieldInfo sndChaseLine, sndChaseJump, sndChaseJumpB, sndWhistle, sndBehindJump, sndJumpA;
@@ -85,6 +86,9 @@ namespace WTTG2MP.Game.Mirror.Threats
                 behDuringChaseKillRef = Ref<bool>(behType, "duringChaseKill");
                 behStagedKillRef = Ref<bool>(behType, "stagedKill");
                 behDuringKillRef = Ref<bool>(behType, "duringKill");
+                behStageKillRef = Ref<bool>(behType, "stageKill");
+                behAlleyPatrolRef = Ref<bool>(behType, "alleywayPatrolActive");
+                behDumpsterRef = Ref<bool>(behType, "canStageDumpsterJump");
                 behReleaseMethod = AccessTools.Method(behType, "ReleaseMe");
                 behCalledMethod = AccessTools.Method(behType, "CalledDelfalco");
                 behTimerChangeMethod = AccessTools.Method(behType, "DevEnemyTimerChange", new[] { typeof(float) });
@@ -403,7 +407,11 @@ namespace WTTG2MP.Game.Mirror.Threats
             EnsureBound();
             Component fig = BehaviourInstance();
             if (fig != null && fig.transform.position.sqrMagnitude > 25f) return "DelfalcoBehaviour at " + fig.transform.position;
-            if (GameCompat.HasEnemy(delfEnemyEnum)) return "Delfalco active";
+            // parked at the origin while a trap, kill or alley patrol is staged
+            if (ReadFlag(fig, behChasingRef) || ReadFlag(fig, behPatrolRef) || ReadFlag(fig, behInAptRef) || ReadFlag(fig, behCamsTrapRef)
+                || ReadFlag(fig, behAlleyChaseRef) || ReadFlag(fig, behNoticedAlleyRef) || ReadFlag(fig, behAlleyPatrolRef) || ReadFlag(fig, behDumpsterRef)
+                || ReadFlag(fig, behDuringChaseKillRef) || ReadFlag(fig, behStageKillRef) || ReadFlag(fig, behStagedKillRef) || ReadFlag(fig, behDuringKillRef))
+                return "Delfalco staged or chasing";
             return null;
         }
 

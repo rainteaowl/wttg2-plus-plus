@@ -31,7 +31,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         static FieldInfo femInsField, maleInsField;
         static AccessTools.FieldRef<object, Animator> femAnimRef, maleAnimRef;
         static AccessTools.FieldRef<object, GameObject> femHammerRef;
-        static AccessTools.FieldRef<object, bool> femDontMoveRef;
+        static AccessTools.FieldRef<object, bool> femDontMoveRef, femBehindRef, femRotationRef;
+        static FieldInfo powerFemaleNoirField;
         static AccessTools.FieldRef<object, AudioHubObject> femAhoRef;
         static MethodInfo femStage8Method, femSpawn8Method;
         static FieldInfo sndComeCloser, sndNotThatClose, sndDontMove, sndBoo, sndMaleJump;
@@ -60,6 +61,9 @@ namespace WTTG2MP.Game.Mirror.Threats
                 femAnimRef = Ref<Animator>(femType, "animator");
                 femHammerRef = Ref<GameObject>(femType, "hammer");
                 femDontMoveRef = Ref<bool>(femType, "dontMove");
+                femBehindRef = Ref<bool>(femType, "behindJump");
+                femRotationRef = Ref<bool>(femType, "checkPlayerRotation");
+                powerFemaleNoirField = AccessTools.Field(typeof(PowerBehaviour), "FemaleNoir");
                 femAhoRef = Ref<AudioHubObject>(femType, "myAho");
                 femStage8Method = AccessTools.Method(femType, "Stage8thFloor");
                 femSpawn8Method = AccessTools.Method(femType, "Spawn8thFloor");
@@ -350,7 +354,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (fem != null && fem.transform.position.sqrMagnitude > 25f) return "FemaleNoirBehavior at " + fem.transform.position;
             Component male = MaleInstance();
             if (male != null && male.transform.position.sqrMagnitude > 25f) return "MaleNoirBehavior at " + male.transform.position;
-            if (GameCompat.HasEnemy(noirEnemyEnum)) return "NewNoir active";
+            // staged: the 8th floor visit waits for the power to come back, the behind jump for the player
+            PowerBehaviour pb = EnvironmentManager.PowerBehaviour;
+            if (pb != null && powerFemaleNoirField != null && (bool)powerFemaleNoirField.GetValue(pb)) return "NewNoir staged for power on";
+            if (fem != null && ((femBehindRef != null && femBehindRef(fem)) || (femRotationRef != null && femRotationRef(fem)))) return "NewNoir behind jump staged";
             return null;
         }
 

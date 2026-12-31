@@ -343,7 +343,8 @@ namespace WTTG2MP.Game
                 foreach (string f in new[] { "myAnimator", "myAho", "alleywayCueAHO", "myFootstepController", "released",
                     "fireTimeStamp", "fireWindow", "fireWindowActive", "shortFireTimeStamp", "shortFireWindow", "shortFireWindowActive",
                     "chasingPlayer", "alleywayChase", "patrolStarted", "stagedCamsTrap", "hasAppearedOnCams",
-                    "inApartment", "noticedPlayerAlleyway", "duringChaseKill", "stagedKill", "duringKill" })
+                    "inApartment", "noticedPlayerAlleyway", "duringChaseKill", "stagedKill", "duringKill",
+                    "stageKill", "alleywayPatrolActive", "canStageDumpsterJump" })
                     l.Add(PlusField("DelfalcoBehaviour", f, "WTTG2+ P2: Delfalco state, figure and audio"));
                 l.Add(PlusMethod("DelfalcoBehaviour", "DevEnemyTimerChange", "WTTG2+ P2: Delfalco timer hurry"));
                 foreach (string f in new[] { "running", "dismissFootsteps" })
@@ -373,7 +374,8 @@ namespace WTTG2MP.Game
                     typeof(NewNoirPatches), "MaleJumpPostfix"));
                 l.Add(PlusSkipAndPost("MaleNoirBehavior", "Trigger8thFloorHallwayJump", "WTTG2+ P2: guest skip; host Male Noir hallway jump",
                     typeof(NewNoirPatches), "MaleJumpPostfix"));
-                foreach (string f in new[] { "Ins", "animator", "hammer", "dontMove", "myAho" })
+                l.Add(PlusField("PowerBehaviour", "FemaleNoir", "WTTG2+ P2: Female Noir staged for power on (watchdog backing)"));
+                foreach (string f in new[] { "Ins", "animator", "hammer", "dontMove", "myAho", "behindJump", "checkPlayerRotation" })
                     l.Add(PlusField("FemaleNoirBehavior", f, "WTTG2+ P2: Female Noir figure, hammer, state and audio"));
                 foreach (string f in new[] { "Ins", "animator" })
                     l.Add(PlusField("MaleNoirBehavior", f, "WTTG2+ P2: Male Noir figure and animator"));
@@ -563,6 +565,7 @@ namespace WTTG2MP.Game
                     l.Add(Method(GameCompat.EnemyStateType, f, "WTTG2+: enemy mutex mirrored"));
                 foreach (string f in new[] { "IsLocked", "AddPowerStateLock", "RemovePowerStateLock" })
                     l.Add(Method(GameCompat.PowerStateType, f, "WTTG2+: power lock-out mirrored"));
+                l.Add(PlusField("PowerStateManager", "_powerStateStackPool", "WTTG2+ P2: per-enemy power lock (watchdog backing)"));
             }
             else l.Add(Field(typeof(EnemyManager), "State", "enemy mutex mirrored"));
             l.Add(Field(typeof(TimeKeeper), "gameHour", "guest clock written from the host"));
