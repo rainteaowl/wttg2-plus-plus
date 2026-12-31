@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using WTTG2MP.Core.Protocol;
+using WTTG2MP.Core.State;
+using WTTG2MP.Core.Ui;
+using Xunit;
+
+namespace WTTG2MP.Core.Tests
+{
+    /// <summary>WTTG2+ P2 enemy sync foundation and Executioner (protocol 1.18, R165).</summary>
+    public class PlusEnemyTests
+    {
+        static T RoundTrip<T>(T m) where T : IMessage
+        {
+            MsgType t;
+            IMessage back = Codec.Decode(Codec.Encode(m), out t);
+            Assert.Equal(m.Type, t);
+            return Assert.IsType<T>(back);
+        }
+
+        [Fact]
+        public void Enemy_states_message_round_trips_every_phase()
+        {
+            var msg = new EnemyStatesMsg { Full = true };
+            msg.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Visiting, Step = ThreatStep.ExecutionerWhistle, TimerSeconds = -1f });
+            msg.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Kidnapper, Phase = EnemyPhase.Released, Step = ThreatStep.None, TimerSeconds = 42.5f });
+            msg.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Tanner, Phase = EnemyPhase.Waiting, Step = ThreatStep.None, TimerSeconds = -1f });
+            msg.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.BombMaker, Phase = EnemyPhase.Removed, Step = ThreatStep.None, TimerSeconds = -1f });
+            msg.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Delfalco, Phase = EnemyPhase.Absent, Step = ThreatStep.None, TimerSeconds = -1f });
+
+            EnemyStatesMsg back = RoundTrip(msg);
+            Assert.True(back.Full);
+            Assert.Equal(5, back.State.Entries.Count);
+
+            EnemyLifecycleEntry exe;
+            Assert.True(back.State.TryGet(EnemySet.Executioner, out exe));
+            Assert.Equal(EnemyPhase.Visiting, exe.Phase);
+            Assert.Equal(ThreatStep.ExecutionerWhistle, exe.Step);
+            Assert.Equal(-1, exe.TimerBucket);
+
+            EnemyLifecycleEntry kid;
+            Assert.True(back.State.TryGet(EnemySet.Kidnapper, out kid));
+            Assert.Equal(EnemyPhase.Released, kid.Phase);
+            Assert.Equal(43, kid.TimerBucket);
+            Assert.True(msg.State.SameAs(back.State));
+            Assert.Contains("The Executioner: Visiting (ExecutionerWhistle)", back.State.Summary());
+        }
+
+        [Fact]
+        public void Enemy_states_rejects_malformed_wire_values()
+        {
+            MsgType t;
+            // bad format version 0
+            Assert.Throws<ProtocolException>(() => Codec.Decode(new byte[] { (byte)MsgType.EnemyStates, 1, 0, 0 }, out t));
+            // too many entries
+            Assert.Throws<ProtocolException>(() => Codec.Decode(new byte[] { (byte)MsgType.EnemyStates, 1, 1, EnemyStates.MaxEntries + 1 }, out t));
+
+            // invalid enemy state (IDLE = 0, LOCKED = 6, out-of-range = 32)
+            foreach (byte badState in new byte[] { ThreatBoard.EnemyIdle, ThreatBoard.EnemyLocked, 32 })
+            {
+                var ms = new MemoryStream();
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write((byte)MsgType.EnemyStates);
+                    w.Write(true);
+                    w.Write((byte)1);
+                    w.Write((byte)1);
+                    w.Write(badState);
+                    w.Write((byte)EnemyPhase.Waiting);
+                    w.Write((byte)ThreatStep.None);
+                    w.Write(-1f);
+                }
+                Assert.Throws<ProtocolException>(() => Codec.Decode(ms.ToArray(), out t));
+            }
+
+            // unknown phase
+            {
+                var ms = new MemoryStream();
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write((byte)MsgType.EnemyStates);
+                    w.Write(true);
+                    w.Write((byte)1);
+                    w.Write((byte)1);
+                    w.Write(EnemySet.Executioner);
+                    w.Write((byte)99);
+                    w.Write((byte)ThreatStep.None);
+                    w.Write(-1f);
+                }
+                Assert.Throws<ProtocolException>(() => Codec.Decode(ms.ToArray(), out t));
+            }
+
+            // non-finite timer on wire
+            foreach (float badTimer in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            {
+                var ms = new MemoryStream();
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write((byte)MsgType.EnemyStates);
+                    w.Write(true);
+                    w.Write((byte)1);
+                    w.Write((byte)1);
+                    w.Write(EnemySet.Executioner);
+                    w.Write((byte)EnemyPhase.Released);
+                    w.Write((byte)ThreatStep.None);
+                    w.Write(badTimer);
+                }
+                Assert.Throws<ProtocolException>(() => Codec.Decode(ms.ToArray(), out t));
+            }
+
+            // non-finite timer on Write is sanitized to -1f
+            var clean = new EnemyStatesMsg();
+            clean.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Released, TimerSeconds = float.NaN });
+            EnemyStatesMsg back = RoundTrip(clean);
+            Assert.Equal(-1f, back.State.Entries[0].TimerSeconds);
+        }
+
+        [Fact]
+        public void Enemy_states_sender_sends_phases_at_once_and_throttles_timers()
+        {
+            var sender = new EnemyStatesSender { TimerInterval = 1.0 };
+            var sent = new List<EnemyStatesMsg>();
+            bool canSend = true;
+            Func<IMessage, bool> send = m =>
+            {
+                if (!canSend) return false;
+                sent.Add((EnemyStatesMsg)m);
+                return true;
+            };
+
+            var st = new EnemyStates();
+            st.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Released, TimerSeconds = 60.0f });
+
+            // first send is full
+            Assert.True(sender.Update(st, 10.0, send));
+            Assert.Single(sent);
+            Assert.True(sent[0].Full);
+
+            // same second bucket -> nothing
+            st.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Released, TimerSeconds = 59.4f });
+            Assert.False(sender.Update(st, 10.2, send));
+
+            // bucket drops to 59 but still inside TimerInterval -> held back
+            st.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Released, TimerSeconds = 58.9f });
+            Assert.False(sender.Update(st, 10.5, send));
+
+            // TimerInterval elapsed -> timer update sent (not full)
+            Assert.True(sender.Update(st, 11.0, send));
+            Assert.Equal(2, sent.Count);
+            Assert.False(sent[1].Full);
+
+            // discrete phase change goes out immediately even 0.05 s later
+            st.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Visiting, Step = ThreatStep.ExecutionerHallEnter, TimerSeconds = -1f });
+            Assert.True(sender.Update(st, 11.05, send));
+            Assert.Equal(3, sent.Count);
+            Assert.False(sent[2].Full);
+
+            // failed send falls back to Full on next retry
+            canSend = false;
+            st.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Visiting, Step = ThreatStep.ExecutionerWhistle, TimerSeconds = -1f });
+            Assert.False(sender.Update(st, 11.1, send));
+            Assert.True(sender.NeedsFull);
+
+            canSend = true;
+            Assert.True(sender.Update(st, 11.2, send));
+            Assert.Equal(4, sent.Count);
+            Assert.True(sent[3].Full);
+        }
+
+        [Fact]
+        public void Threat_tracker_and_snapshot_track_executioner_steps_and_reconcile()
+        {
+            Assert.False(ThreatTracker.IsPlus(ThreatKind.None));
+            Assert.False(ThreatTracker.IsPlus(ThreatKind.Breather));
+            Assert.True(ThreatTracker.IsPlus(ThreatKind.BombMaker));
+            Assert.True(ThreatTracker.IsPlus(ThreatKind.Executioner));
+            Assert.True(ThreatTracker.IsPlus(ThreatKind.NewNoir));
+
+            var host = new ThreatTracker { ReconcileAfter = 2.0 };
+            Assert.True(host.Apply(ThreatKind.Executioner, ThreatPhase.Start, ThreatStep.None, null));
+            Assert.True(host.Apply(ThreatKind.Executioner, ThreatPhase.Step, ThreatStep.ExecutionerHallEnter, null));
+            Assert.True(host.Apply(ThreatKind.Executioner, ThreatPhase.Step, ThreatStep.ExecutionerWhistle, null));
+            Assert.Equal(ThreatStep.ExecutionerWhistle, host.StepOf(ThreatKind.Executioner));
+
+            var snap = new ThreatSnapshotMsg { HostDied = false, Killer = ThreatKind.None, Reason = "" };
+            snap.Running.AddRange(host.Snapshot());
+            ThreatSnapshotMsg back = RoundTrip(snap);
+
+            var guest = new ThreatTracker();
+            Assert.True(guest.ApplySnapshot(back.Running, back.HostDied, back.Killer, back.Reason));
+            Assert.True(guest.IsActive(ThreatKind.Executioner));
+            Assert.Equal(ThreatStep.ExecutionerWhistle, guest.StepOf(ThreatKind.Executioner));
+
+            // Reconcile follows Executioner (even behind another enemy) but leaves untracked P2 enemies (e.g. Tanner) alone
+            var rec = new ThreatTracker { ReconcileAfter = 2.0 };
+            var events = new List<ThreatEvent>();
+            uint more = EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.Tanner);
+            rec.Reconcile(ThreatBoard.EnemyCult, more, 10.0, events);
+            rec.Reconcile(ThreatBoard.EnemyCult, more, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Cult && e.Phase == ThreatPhase.Start);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Tanner);
+
+            events.Clear();
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, 20.0, events);
+            rec.Reconcile(ThreatBoard.EnemyIdle, 0u, 22.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.End);
+            Assert.False(rec.IsActive(ThreatKind.Executioner));
+        }
+
+        [Fact]
+        public void Executioner_banner_log_lines_and_kill_text()
+        {
+            Assert.Equal(ThreatKind.Executioner, ThreatText.KillerOf("YOU'VE BEEN SENT TO THE WAITING ROOM"));
+            Assert.Equal(ThreatKind.Executioner, ThreatText.KillerOf("you've been sent to the waiting room"));
+            Assert.Equal("THE HACKER IS DEAD (YOU'VE BEEN SENT TO THE WAITING ROOM)", ThreatText.KillBanner("YOU'VE BEEN SENT TO THE WAITING ROOM"));
+
+            // Step-specific banners
+            uint exeOnly = EnemySet.Of(EnemySet.Executioner);
+            Assert.Equal("The Executioner is here", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.None));
+            Assert.Equal("The Executioner is patrolling the hallway", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerHallEnter));
+            Assert.Equal("The Executioner is patrolling the hallway", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerWhistle));
+            Assert.Equal("The Executioner is outside the apartment", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerHallWalk));
+            Assert.Equal("The Executioner is leaving the hallway", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerHallLeave));
+            Assert.Equal("The Executioner heard the hacker", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerAlerted));
+            Assert.Equal("The Executioner kicked the main door in", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerDoorKick));
+            Assert.Equal("The Executioner is in the apartment", ThreatBoard.PlusBanner(null, EnemySet.Executioner, exeOnly, false, ThreatStep.ExecutionerDeskJump));
+
+            // Multi-enemy combo: vanilla Cult + Executioner with step + Tanner (P0 fallback)
+            uint combo = EnemySet.Of(ThreatBoard.EnemyCult) | exeOnly | EnemySet.Of(EnemySet.Tanner);
+            Assert.Equal("Someone is in the apartment - The Executioner is outside the apartment - Tanner is here",
+                ThreatBoard.PlusBanner("Someone is in the apartment", ThreatBoard.EnemyCult, combo, false, ThreatStep.ExecutionerHallWalk));
+
+            // Operator log descriptions
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Executioner, ThreatPhase.Start, false));
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Executioner, ThreatPhase.End, false));
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.ExecutionerHallEnter, ThreatStep.ExecutionerWhistle, ThreatStep.ExecutionerHallWalk,
+                ThreatStep.ExecutionerHallLeave, ThreatStep.ExecutionerDoorKick, ThreatStep.ExecutionerAlerted,
+                ThreatStep.ExecutionerDeskJump, ThreatStep.ExecutionerPunch
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.Executioner, ThreatPhase.Step, step, null, false));
+            }
+        }
+
+        [Fact]
+        public void Map_markers_and_palette_support_executioner()
+        {
+            MarkerKind k;
+            Assert.True(MapMarkers.KindOfActor("PlusExeWalk", out k));
+            Assert.Equal(MarkerKind.Executioner, k);
+            Assert.True(MapMarkers.KindOfActor("PlusExeKill", out k));
+            Assert.Equal(MarkerKind.Executioner, k);
+            Assert.False(MapMarkers.KindOfActor("PlusExeSound", out k)); // sound hub is audio-only, no map marker
+
+            Assert.Equal(ThreatKind.Executioner, MapMarkers.ThreatOf(MarkerKind.Executioner));
+            Assert.Equal("Executioner", MapMarkers.KindName(MarkerKind.Executioner));
+            Assert.False(MapMarkers.ThreatLive(MarkerKind.Executioner, ThreatBoard.EnemyCult, EnemySet.Of(ThreatBoard.EnemyCult), false));
+            Assert.True(MapMarkers.ThreatLive(MarkerKind.Executioner, ThreatBoard.EnemyCult, EnemySet.Of(ThreatBoard.EnemyCult) | EnemySet.Of(EnemySet.Executioner), false));
+            Assert.True(MapMarkers.ThreatLive(MarkerKind.Executioner, ThreatBoard.EnemyIdle, 0u, true));
+
+            Assert.Equal("X", Palette.MarkerLetter(MarkerKind.Executioner));
+            Assert.Equal(Palette.MarkerSlot(MarkerKind.Executioner).Value.RgbaHex(), Palette.Marker(MarkerKind.Executioner).RgbaHex());
+        }
+
+        [Fact]
+        public void Protocol_version_raised_without_breaking_older_guest_floors()
+        {
+            Assert.Equal(18, ProtocolInfo.ProtoMinor);
+            Assert.Equal(18, ProtocolInfo.PlusEnemiesMinor);
+            Assert.Equal(15, ProtocolInfo.RequiredGuestMinor(ModeId.Operator, false, true));
+            Assert.Equal(16, ProtocolInfo.RequiredGuestMinor(ModeId.Director, false, true));
+            Assert.Equal(17, ProtocolInfo.RequiredGuestMinor(ModeId.Guard, false, true));
+            Assert.Equal(4, ProtocolInfo.RequiredGuestMinor(ModeId.Operator, false, false));
+        }
+    }
+}

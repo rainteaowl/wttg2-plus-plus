@@ -74,6 +74,7 @@ namespace WTTG2MP.Core.State
         Cult = 4,
         DollMaker = 5,
         Breather = 6,
+        Executioner = 7,
     }
 
     /// <summary>Something on the map: the hacker, a threat or a placed motion sensor.</summary>
@@ -908,6 +909,10 @@ namespace WTTG2MP.Core.State
                 case "BreatherPatrol":
                     kind = MarkerKind.Breather;
                     return true;
+                case "PlusExeWalk":
+                case "PlusExeKill":
+                    kind = MarkerKind.Executioner;
+                    return true;
                 default:
                     return false;
             }
@@ -923,6 +928,7 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.Cult: return ThreatKind.Cult;
                 case MarkerKind.DollMaker: return ThreatKind.DollMaker;
                 case MarkerKind.Breather: return ThreatKind.Breather;
+                case MarkerKind.Executioner: return ThreatKind.Executioner;
                 default: return ThreatKind.None;
             }
         }
@@ -934,9 +940,16 @@ namespace WTTG2MP.Core.State
         /// </summary>
         public static bool ThreatLive(MarkerKind k, byte enemyState, bool trackerActive)
         {
+            return ThreatLive(k, enemyState, EnemySet.Of(enemyState), trackerActive);
+        }
+
+        /// <summary>The same with WTTG2+'s full active-enemy set (when several enemies are active at once).</summary>
+        public static bool ThreatLive(MarkerKind k, byte enemyState, uint allEnemies, bool trackerActive)
+        {
             ThreatKind t = ThreatOf(k);
             if (t == ThreatKind.None) return true;
-            return trackerActive || enemyState == ThreatBoard.EnemyStateOf(t);
+            byte es = ThreatBoard.EnemyStateOf(t);
+            return trackerActive || enemyState == es || EnemySet.Has(allEnemies, es);
         }
 
         public static string KindName(MarkerKind k)
@@ -950,6 +963,7 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.Cult: return "Cult";
                 case MarkerKind.DollMaker: return "Doll maker";
                 case MarkerKind.Breather: return "Breather";
+                case MarkerKind.Executioner: return "Executioner";
                 default: return k.ToString();
             }
         }

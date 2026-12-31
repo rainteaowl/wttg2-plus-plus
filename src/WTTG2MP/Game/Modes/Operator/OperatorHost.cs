@@ -196,17 +196,32 @@ namespace WTTG2MP.Game.Modes.Operator
             Send(s, e, send, null);
         }
 
+        static bool GuestTakesPlusThreats(MpSession s)
+        {
+            return s.Solo || (s.Host != null && s.Host.GuestProtoMinor >= ProtocolInfo.PlusEnemiesMinor);
+        }
+
         void Send(MpSession s, ThreatEvent e, bool send, string why)
         {
             MpLog.Info("threat event: " + e.Kind + " " + e.Phase + (e.Step != ThreatStep.None ? " " + e.Step : "")
                 + (string.IsNullOrEmpty(e.Detail) ? "" : " (" + e.Detail + ")") + (why != null ? " - " + why : ""));
-            if (send && s.Host.Send(new ThreatEventMsg { Kind = e.Kind, Phase = e.Phase, Step = e.Step, Detail = e.Detail ?? "" })) ThreatEventsSent++;
+            if (!send) return;
+            ThreatKind wireKind = e.Kind;
+            if (ThreatTracker.IsPlus(e.Kind) && !GuestTakesPlusThreats(s))
+            {
+                if (e.Phase != ThreatPhase.Kill) return;
+                wireKind = ThreatKind.None;
+            }
+            if (s.Host.Send(new ThreatEventMsg { Kind = wireKind, Phase = e.Phase, Step = e.Step, Detail = e.Detail ?? "" })) ThreatEventsSent++;
         }
 
         void SendThreatSnapshot(MpSession s)
         {
-            var m = new ThreatSnapshotMsg { HostDied = threats.HostDied, Killer = threats.Killer, Reason = threats.KillReason ?? "" };
-            m.Running.AddRange(threats.Snapshot());
+            bool plusOk = GuestTakesPlusThreats(s);
+            ThreatKind wireKiller = !plusOk && ThreatTracker.IsPlus(threats.Killer) ? ThreatKind.None : threats.Killer;
+            var m = new ThreatSnapshotMsg { HostDied = threats.HostDied, Killer = wireKiller, Reason = threats.KillReason ?? "" };
+            foreach (ThreatStatus ts in threats.Snapshot())
+                if (plusOk || !ThreatTracker.IsPlus(ts.Kind)) m.Running.Add(ts);
             if (!s.Host.Send(m)) return;
             needThreatSnapshot = false;
             ThreatSnapshotsSent++;

@@ -395,7 +395,7 @@ namespace WTTG2MP.Core.Ui
         public static UiColor Marker(MarkerKind k)
         {
             int i = (int)k;
-            return i >= 0 && i < markerColours.Length ? markerColours[i] : Text;
+            return i >= 0 && i < markerColours.Length ? markerColours[i] : MarkerSlot(k).Value;
         }
 
         /// <summary>The slot behind <see cref="Marker"/>.</summary>
@@ -410,6 +410,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.Cult: return SlotMarkerCult;
                 case MarkerKind.DollMaker: return SlotMarkerDollMaker;
                 case MarkerKind.Breather: return SlotMarkerBreather;
+                case MarkerKind.Executioner: return SlotDanger;
                 default: return SlotText;
             }
         }
@@ -426,6 +427,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.Cult: return "C";
                 case MarkerKind.DollMaker: return "D";
                 case MarkerKind.Breather: return "B";
+                case MarkerKind.Executioner: return "X";
                 default: return "?";
             }
         }

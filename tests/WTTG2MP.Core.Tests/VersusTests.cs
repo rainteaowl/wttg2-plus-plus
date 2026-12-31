@@ -1134,7 +1134,7 @@ namespace WTTG2MP.Core.Tests
         [Fact]
         public void Mode_D_needs_a_guest_with_protocol_1_16_and_the_other_modes_keep_their_minimums()
         {
-            Assert.Equal(17, ProtocolInfo.ProtoMinor); // 1.17: WTTG2+ building sync and Guard mode building actions (P1)
+            Assert.Equal(18, ProtocolInfo.ProtoMinor); // 1.18: WTTG2+ P2 enemy sync foundation and Executioner
             Assert.Equal(16, ProtocolInfo.RequiredGuestMinor(ModeId.Versus, false));
             Assert.Equal(16, ProtocolInfo.RequiredGuestMinor(ModeId.Director, false));
             // WTTG2+ raises every mode to at least 1.15, keeps 1.16 for modes B and D, and needs 1.17 for Guard (P1)

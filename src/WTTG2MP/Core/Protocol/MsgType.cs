@@ -40,6 +40,8 @@ namespace WTTG2MP.Core.Protocol
         GuardWorld = 0x2B,
         /// <summary>WTTG2+ P1 (protocol 1.17): the elevator, keypad, killed lights, WTTG2+ physical items and remote VPNs.</summary>
         BuildingState = 0x2C,
+        /// <summary>WTTG2+ P2 (protocol 1.18): enemy lifecycle states (absent, waiting, released with timer, visiting, removed).</summary>
+        EnemyStates = 0x2D,
 
         // 0x40-0x5F threats (M3: events for the operator's log; the banner itself follows the enemy mutex)
         ThreatEvent = 0x40,
@@ -176,11 +178,17 @@ namespace WTTG2MP.Core.Protocol
         /// code), killed lights, WTTG2+ items (including tarot cards pulled) and remote VPNs; HostProtoMinor appended at the end
         /// of Welcome so a 1.17 guard can gate the new requests on a 1.17+ host; new guard requests (ElevatorCall/Ride,
         /// KeypadLock, RouterToggle/Restart, VpnTake/Place/Return). Only Guard mode on WTTG2+ requires 1.17; HostBuildingSync
-        /// only sends BuildingState (0x2C) to guests with GuestProtoMinor >= BuildingMinor (1.17+, R163).
+        /// only sends BuildingState (0x2C) to guests with GuestProtoMinor >= BuildingMinor (1.17+, R163);
+        /// 18 = WTTG2+ enemy sync foundation and Executioner (P2, R165): EnemyStates (0x2D) carries enemy lifecycle phases and
+        /// timers; ThreatKind adds WTTG2+ enemies (6..11) and ThreatStep adds Executioner's steps (50..57); dynamic Executioner
+        /// puppets and moving hallway sound hub travel via Actors (0x29). Pre-1.18 guests remain compatible: Host only sends
+        /// EnemyStates, plus ThreatEvents (non-Kill) and plus dynamic actors to guests with GuestProtoMinor >= PlusEnemiesMinor.
         /// </summary>
-        public const ushort ProtoMinor = 17;
+        public const ushort ProtoMinor = 18;
         /// <summary>First protocol minor with WTTG2+ building sync (BuildingState, the guard's building requests).</summary>
         public const ushort BuildingMinor = 17;
+        /// <summary>First protocol minor with WTTG2+ P2 enemy sync (EnemyStates, plus ThreatKinds/steps, dynamic puppets).</summary>
+        public const ushort PlusEnemiesMinor = 18;
         public const int DefaultPort = 26950;
         /// <summary>Largest accepted frame payload; larger is a protocol error.</summary>
         public const int MaxFrameBytes = 1024 * 1024;

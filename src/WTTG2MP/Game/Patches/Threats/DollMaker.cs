@@ -105,7 +105,8 @@ namespace WTTG2MP.Game.Patches.Threats
         public static string Backing(ENEMY_STATE state)
         {
             // WTTG2+ has enemies, figures and power locks this class does not know: there only the doll maker's visit can be judged
-            if (GameCompat.Plus && state != ENEMY_STATE.DOLL_MAKER) return "WTTG2+ (" + state + ")";
+            if (GameCompat.Plus && state != ENEMY_STATE.DOLL_MAKER)
+                return Mirror.Threats.PlusEnemyRegistry.Backing((byte)state) ?? "WTTG2+ (" + state + ")";
             DollMakerManager dm = EnemyManager.DollMakerManager;
             if ((state == ENEMY_STATE.DOLL_MAKER || state == ENEMY_STATE.IDLE) && dm != null && DoorLight(dm) != null && DoorLight(dm).enabled)
                 return "the doll maker's door light";

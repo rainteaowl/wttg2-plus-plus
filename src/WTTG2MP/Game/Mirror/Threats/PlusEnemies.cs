@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using WTTG2MP.Core.Protocol;
+using WTTG2MP.Core.Session;
+using WTTG2MP.Core.State;
+
+namespace WTTG2MP.Game.Mirror.Threats
+{
+    /// <summary>Result of a director or cheat request to release, hurry or trigger a WTTG2+ enemy (plus-plan 4.2).</summary>
+    internal struct EnemyStartResult
+    {
+        public bool Ok;
+        public string Reason;
+
+        public static EnemyStartResult Yes() { return new EnemyStartResult { Ok = true }; }
+        public static EnemyStartResult No(string reason) { return new EnemyStartResult { Ok = false, Reason = reason }; }
+    }
+
+    /// <summary>
+    /// Shared adapter contract for each WTTG2+ enemy (plus-plan 4.2):
+    /// 1. Guest hold-back (registered in <see cref="HookTargets"/>).
+    /// 2. Lifecycle state (Absent / Waiting / Released + timer / Visiting + step / Removed).
+    /// 3. Dynamic figures and moving sound sources mirrored through <see cref="ActorRegistry"/> plus non-animation cues.
+    /// 4. Director/cheat start entry point (P4).
+    /// 5. Stuck-hold backing report for the threat watchdog.
+    /// </summary>
+    internal interface IPlusEnemyAdapter
+    {
+        ThreatKind Kind { get; }
+        byte EnemyStateValue { get; }
+        string Name { get; }
+
+        /// <summary>Clears cached per-world refs and destroys any passive guest puppets/audio hubs.</summary>
+        void OnWorldReset();
+
+        /// <summary>Host: reads this enemy's current lifecycle phase and countdown timer.</summary>
+        EnemyLifecycleEntry ReadState(ThreatTracker tracker);
+
+        /// <summary>Host: registers this enemy's actor definitions (figures and moving sound hubs) in ActorRegistry.</summary>
+        void RegisterHostActors(List<ActorDef> into);
+
+        /// <summary>Host: refreshes dynamic Transform/Animator/Renderer bindings on this enemy's ActorDefs each frame.</summary>
+        void RefreshHostActors();
+
+        /// <summary>Guest: creates and registers inert mirror puppets and spatial audio hubs in ActorRegistry.</summary>
+        void RegisterGuestActors(List<ActorDef> into);
+
+        /// <summary>Guest: stops any active audio owned by this adapter (e.g. on disconnect or world reset).</summary>
+        void StopAudio();
+
+        /// <summary>Guest: plays or stops a non-animation audio cue for a ThreatEvent; returns cue label or null.</summary>
+        string PlayCue(ThreatPhase phase, ThreatStep step, bool consoleView);
+
+        /// <summary>Host: returns a short description when this enemy actively backs a mutex/power hold, else null.</summary>
+        string Backing();
+
+        /// <summary>Host (P4 / cheats): attempts to release, hurry or trigger this enemy; returns refusal reason when blocked.</summary>
+        EnemyStartResult TryStart(bool hurryOnly);
+    }
+
+    /// <summary>
+    /// Registry of all WTTG2+ enemy adapters (plus-plan 4.2, P2). Completely inert on the original game; adapters are added
+    /// one enemy at a time through P2.
+    /// </summary>
+    internal static class PlusEnemyRegistry
+    {
+        static readonly List<IPlusEnemyAdapter> adapters = new List<IPlusEnemyAdapter>();
+        static readonly Dictionary<ThreatKind, IPlusEnemyAdapter> byKind = new Dictionary<ThreatKind, IPlusEnemyAdapter>();
+        static readonly Dictionary<byte, IPlusEnemyAdapter> byState = new Dictionary<byte, IPlusEnemyAdapter>();
+        static bool initialized;
+
+        public static IList<IPlusEnemyAdapter> All
+        {
+            get
+            {
+                EnsureInit();
+                return adapters;
+            }
+        }
+
+        static void EnsureInit()
+        {
+            if (initialized) return;
+            initialized = true;
+            if (!GameCompat.Plus) return;
+            Register(new ExecutionerAdapter());
+        }
+
+        static void Register(IPlusEnemyAdapter a)
+        {
+            adapters.Add(a);
+            byKind[a.Kind] = a;
+            byState[a.EnemyStateValue] = a;
+        }
+
+        public static IPlusEnemyAdapter ByKind(ThreatKind kind)
+        {
+            EnsureInit();
+            IPlusEnemyAdapter a;
+            return byKind.TryGetValue(kind, out a) ? a : null;
+        }
+
+        public static IPlusEnemyAdapter ByEnemyState(byte enemyState)
+        {
+            EnsureInit();
+            IPlusEnemyAdapter a;
+            return byState.TryGetValue(enemyState, out a) ? a : null;
+        }
+
+        public static bool IsPlusActorId(string id)
+        {
+            return id != null && id.StartsWith("Plus", StringComparison.Ordinal);
+        }
+
+        public static void ResetWorld()
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            Patches.Threats.ExecutionerPatches.OnWorldReset();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { adapters[i].OnWorldReset(); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " reset failed: " + e.Message); }
+            }
+        }
+
+        public static void RegisterActors(List<ActorDef> into, bool isHost)
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try
+                {
+                    if (isHost) adapters[i].RegisterHostActors(into);
+                    else adapters[i].RegisterGuestActors(into);
+                }
+                catch (Exception e)
+                {
+                    MpLog.Warn("plus enemy " + adapters[i].Name + " actor registration failed: " + e.Message);
+                }
+            }
+        }
+
+        public static void RefreshHostActors()
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { adapters[i].RefreshHostActors(); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " actor refresh failed: " + e.Message); }
+            }
+        }
+
+        public static void ReadStates(ThreatTracker tracker, EnemyStates into)
+        {
+            into.Clear();
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { into.Set(adapters[i].ReadState(tracker)); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " state read failed: " + e.Message); }
+            }
+        }
+
+        public static void StopAudio()
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { adapters[i].StopAudio(); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " stop audio failed: " + e.Message); }
+            }
+        }
+
+        public static string PlayCue(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView)
+        {
+            if (!GameCompat.Plus) return null;
+            IPlusEnemyAdapter a = ByKind(kind);
+            return a != null ? a.PlayCue(phase, step, consoleView) : null;
+        }
+
+        public static string Backing(byte enemyState)
+        {
+            if (!GameCompat.Plus) return null;
+            IPlusEnemyAdapter a = ByEnemyState(enemyState);
+            if (a == null) return null;
+            try { return a.Backing(); }
+            catch (Exception e)
+            {
+                MpLog.Warn("plus enemy " + a.Name + " backing check failed: " + e.Message);
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Host side of WTTG2+ enemy lifecycle sync (protocol 1.18): polls every registered <see cref="IPlusEnemyAdapter"/> and
+    /// sends <see cref="EnemyStatesMsg"/> to 1.18+ guests (and solo loopback) on phase/step changes and at 1 Hz while timers tick.
+    /// Completely inert on the original game.
+    /// </summary>
+    internal sealed class EnemyStatesHost
+    {
+        readonly EnemyStates current = new EnemyStates();
+        readonly EnemyStatesSender sender = new EnemyStatesSender();
+        HostSession sendHost;
+        Func<IMessage, bool> sendToHost;
+        bool wasLive;
+        bool readyInThisWorld;
+        int updateErrors;
+
+        public EnemyStates Current { get { return current; } }
+        public bool HasWorld { get { return wasLive; } }
+        public int StatesSent { get { return sender.Sent; } }
+
+        public void OnGuestReady()
+        {
+            readyInThisWorld = true;
+            sender.RequestFull();
+        }
+
+        public void Update(MpSession s, ThreatTracker tracker)
+        {
+            if (!GameCompat.Plus) return;
+            try
+            {
+                UpdateInner(s, tracker);
+            }
+            catch (Exception e)
+            {
+                if (updateErrors++ < 5) MpLog.Error("WTTG2+ enemy states host update failed: " + (e.InnerException ?? e));
+            }
+        }
+
+        void UpdateInner(MpSession s, ThreatTracker tracker)
+        {
+            bool live = GameBridge.Phase == GamePhase.Live && s.SendsWorld;
+            if (!live)
+            {
+                if (wasLive)
+                {
+                    wasLive = false;
+                    readyInThisWorld = false;
+                    sendHost = null;
+                    sendToHost = null;
+                    current.Clear();
+                    sender.Reset();
+                }
+                return;
+            }
+            if (!wasLive)
+            {
+                wasLive = true;
+                updateErrors = 0;
+            }
+            PlusEnemyRegistry.ReadStates(tracker, current);
+            if (!s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
+            if (!s.Solo && s.Host.GuestProtoMinor < ProtocolInfo.PlusEnemiesMinor) return;
+            bool wasFull = sender.NeedsFull;
+            if (sender.Update(current, MpSession.Now, SendDelegate(s.Host)) && wasFull)
+                MpLog.Info("sent WTTG2+ enemy states: " + current.Summary());
+        }
+
+        Func<IMessage, bool> SendDelegate(HostSession host)
+        {
+            if (!ReferenceEquals(sendHost, host))
+            {
+                sendHost = host;
+                sendToHost = host != null ? (Func<IMessage, bool>)host.Send : null;
+            }
+            return sendToHost;
+        }
+    }
+
+    /// <summary>
+    /// Guest side of WTTG2+ enemy lifecycle sync (protocol 1.18): keeps the host's latest <see cref="EnemyStates"/> snapshot.
+    /// Completely inert on the original game.
+    /// </summary>
+    internal sealed class EnemyStatesGuest
+    {
+        EnemyStates target;
+        int received;
+
+        public EnemyStates Target { get { return target; } }
+        public int StatesReceived { get { return received; } }
+
+        public bool Handle(IMessage msg)
+        {
+            var m = msg as EnemyStatesMsg;
+            if (m == null) return false;
+            target = m.State;
+            received++;
+            if (m.Full) MpLog.Info("WTTG2+ enemy states received: " + m.State.Summary());
+            return true;
+        }
+
+        public void Reset()
+        {
+            target = null;
+        }
+    }
+}

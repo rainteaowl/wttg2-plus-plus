@@ -13,6 +13,13 @@ namespace WTTG2MP.Core.State
         DollMaker = 3,
         Police = 4,
         Breather = 5,
+        // WTTG2+ (P2, protocol 1.18+):
+        BombMaker = 6,
+        Tanner = 7,
+        Kidnapper = 8,
+        Executioner = 9,
+        Delfalco = 10,
+        NewNoir = 11,
     }
 
     public enum ThreatPhase : byte
@@ -48,6 +55,15 @@ namespace WTTG2MP.Core.State
         BreatherAtDoor = 41,
         BreatherDoorOpening = 42,
         BreatherWalksAway = 43,
+        // WTTG2+ Executioner (P2, protocol 1.18)
+        ExecutionerHallEnter = 50,
+        ExecutionerWhistle = 51,
+        ExecutionerHallWalk = 52,
+        ExecutionerHallLeave = 53,
+        ExecutionerDoorKick = 54,
+        ExecutionerAlerted = 55,
+        ExecutionerDeskJump = 56,
+        ExecutionerPunch = 57,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -69,9 +85,13 @@ namespace WTTG2MP.Core.State
         /// <summary>How long the enemy mutex must disagree before <see cref="Reconcile"/> trusts it.</summary>
         public double ReconcileAfter = 2.0;
 
-        readonly bool[] active = new bool[8];
-        readonly ThreatStep[] step = new ThreatStep[8];
-        readonly double[] disagreeSince = new double[8];
+        /// <summary>Highest ThreatKind value tracked (NewNoir = 11).</summary>
+        public const int MaxKind = (int)ThreatKind.NewNoir;
+        const int SlotCount = 16;
+
+        readonly bool[] active = new bool[SlotCount];
+        readonly ThreatStep[] step = new ThreatStep[SlotCount];
+        readonly double[] disagreeSince = new double[SlotCount];
 
         public bool HostDied { get; private set; }
         public ThreatKind Killer { get; private set; }
@@ -82,6 +102,13 @@ namespace WTTG2MP.Core.State
             for (int i = 0; i < disagreeSince.Length; i++) disagreeSince[i] = -1;
         }
 
+        /// <summary>True when <paramref name="k"/> is one of WTTG2+'s threats (BombMaker..NewNoir).</summary>
+        public static bool IsPlus(ThreatKind k)
+        {
+            int i = (int)k;
+            return i >= (int)ThreatKind.BombMaker && i <= MaxKind;
+        }
+
         public bool IsActive(ThreatKind k) { return Index(k) >= 0 && active[Index(k)]; }
 
         public ThreatStep StepOf(ThreatKind k) { return Index(k) >= 0 ? step[Index(k)] : ThreatStep.None; }
@@ -89,7 +116,7 @@ namespace WTTG2MP.Core.State
         static int Index(ThreatKind k)
         {
             int i = (int)k;
-            return i >= 1 && i <= 5 ? i : -1;
+            return i >= 1 && i <= MaxKind ? i : -1;
         }
 
         /// <summary>Applies one event; true when it is new information (worth sending, logging, playing a cue).</summary>
@@ -146,10 +173,16 @@ namespace WTTG2MP.Core.State
         {
             uint all = EnemySet.Of(enemyState) | moreEnemies;
             if (enemyState == ThreatBoard.EnemyLocked) return; // the ending: nothing runs any more, keep the last picture
-            for (int i = 1; i <= 5; i++)
+            for (int i = 1; i <= MaxKind; i++)
             {
                 var kind = (ThreatKind)i;
-                bool mutex = EnemySet.Has(all, ThreatBoard.EnemyStateOf(kind));
+                byte es = ThreatBoard.EnemyStateOf(kind);
+                if (IsPlus(kind) && !EnemySet.Has(EnemySet.PlusTracked, es) && !active[i])
+                {
+                    disagreeSince[i] = -1;
+                    continue;
+                }
+                bool mutex = EnemySet.Has(all, es);
                 bool disagree = mutex ? !active[i] : active[i] && kind != ThreatKind.DollMaker;
                 if (!disagree)
                 {
@@ -171,7 +204,7 @@ namespace WTTG2MP.Core.State
         public List<ThreatStatus> Snapshot()
         {
             var l = new List<ThreatStatus>();
-            for (int i = 1; i <= 5; i++) if (active[i]) l.Add(new ThreatStatus { Kind = (ThreatKind)i, Step = step[i] });
+            for (int i = 1; i <= MaxKind; i++) if (active[i]) l.Add(new ThreatStatus { Kind = (ThreatKind)i, Step = step[i] });
             return l;
         }
 
@@ -179,8 +212,8 @@ namespace WTTG2MP.Core.State
         public bool ApplySnapshot(IList<ThreatStatus> running, bool hostDied, ThreatKind killer, string reason)
         {
             bool changed = false;
-            var nowActive = new bool[8];
-            var nowStep = new ThreatStep[8];
+            var nowActive = new bool[SlotCount];
+            var nowStep = new ThreatStep[SlotCount];
             foreach (ThreatStatus s in running)
             {
                 int i = Index(s.Kind);
@@ -188,7 +221,7 @@ namespace WTTG2MP.Core.State
                 nowActive[i] = true;
                 nowStep[i] = s.Step;
             }
-            for (int i = 1; i <= 5; i++)
+            for (int i = 1; i <= MaxKind; i++)
             {
                 if (active[i] != nowActive[i] || step[i] != nowStep[i]) changed = true;
                 active[i] = nowActive[i];
@@ -235,15 +268,17 @@ namespace WTTG2MP.Core.State
         /// <summary>The killer behind one of the game's game-over texts (UIManager.TriggerGameOver/TriggerHardGameOver).</summary>
         public static ThreatKind KillerOf(string reason)
         {
-            switch ((reason ?? "").Trim().ToUpperInvariant())
+            string r = (reason ?? "").Trim().ToUpperInvariant();
+            switch (r)
             {
                 case "ASSASSINATED": return ThreatKind.Hitman;
                 case "KILLED": return ThreatKind.Cult;
                 case "YOU DISAPPOINTED THE DOLL MAKER": return ThreatKind.DollMaker;
                 case "ARRESTED": return ThreatKind.Police;
                 case "YOU WERE KILLED": return ThreatKind.Breather;
-                default: return ThreatKind.None;
             }
+            if (r.Contains("WAITING ROOM")) return ThreatKind.Executioner;
+            return ThreatKind.None;
         }
 
         /// <summary>The kill banner, e.g. "THE HACKER IS DEAD (ASSASSINATED)".</summary>
@@ -279,6 +314,14 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.BreatherAtDoor: return "Something is breathing at the dead drop door";
                 case ThreatStep.BreatherDoorOpening: return "Something is pushing the dead drop door";
                 case ThreatStep.BreatherWalksAway: return "Something walked away from the dead drop door";
+                case ThreatStep.ExecutionerHallEnter: return "The Executioner entered the 8th floor hallway";
+                case ThreatStep.ExecutionerWhistle: return "Whistling in the 8th floor hallway";
+                case ThreatStep.ExecutionerHallWalk: return "The Executioner is walking past the apartment";
+                case ThreatStep.ExecutionerHallLeave: return "The Executioner left through the stairwell door";
+                case ThreatStep.ExecutionerDoorKick: return "The Executioner kicked the main door in";
+                case ThreatStep.ExecutionerAlerted: return "The Executioner heard a sound at the PC";
+                case ThreatStep.ExecutionerDeskJump: return "The Executioner ambushed the hacker at the desk";
+                case ThreatStep.ExecutionerPunch: return "The Executioner struck the hacker";
                 default: return null;
             }
         }
@@ -303,7 +346,7 @@ namespace WTTG2MP.Core.State
         public static void Read(BinaryReader r, List<ThreatStatus> running, out bool hostDied, out ThreatKind killer, out string reason)
         {
             int n = r.ReadByte();
-            if (n > 8) throw new IOException("too many running threats: " + n);
+            if (n > 16) throw new IOException("too many running threats: " + n);
             running.Clear();
             for (int i = 0; i < n; i++) running.Add(new ThreatStatus { Kind = (ThreatKind)r.ReadByte(), Step = (ThreatStep)r.ReadByte() });
             hostDied = r.ReadBoolean();

@@ -35,6 +35,8 @@ namespace WTTG2MP.Game
         internal GuestMirror GuestMirror;
         internal HostBuildingSync BuildingHost;
         internal GuestBuildingMirror BuildingGuest;
+        internal EnemyStatesHost EnemyStatesHost;
+        internal EnemyStatesGuest EnemyStatesGuest;
         internal ThreatActorsHost ActorsHost;
         internal ThreatActorsGuest ActorsGuest;
         internal MirrorOverlay MirrorOverlay;
@@ -94,6 +96,8 @@ namespace WTTG2MP.Game
             GuestMirror = new GuestMirror();
             BuildingHost = new HostBuildingSync();
             BuildingGuest = new GuestBuildingMirror();
+            EnemyStatesHost = new EnemyStatesHost();
+            EnemyStatesGuest = new EnemyStatesGuest();
             ActorsHost = new ThreatActorsHost();
             ActorsGuest = new ThreatActorsGuest();
             MirrorOverlay = new MirrorOverlay(this);
@@ -159,6 +163,7 @@ namespace WTTG2MP.Game
             Session.PeerGone += () => Ghosts.Reset();
             Session.PeerGone += () => GuestMirror.Reset();
             Session.PeerGone += () => BuildingGuest.Reset();
+            Session.PeerGone += () => EnemyStatesGuest.Reset();
             Session.PeerGone += () => ActorsGuest.Reset();
             Session.PeerGone += () => { if (Session.Role != Role.Guest) GuardHost.OnPeerGone(); };
             Session.PeerGone += () => GuardGuest.Reset();
@@ -167,6 +172,7 @@ namespace WTTG2MP.Game
             Session.PeerGone += () => Versus.OnPeerGone();
             Session.GuestReady += () => HostSync.OnGuestReady();
             Session.GuestReady += () => BuildingHost.OnGuestReady();
+            Session.GuestReady += () => EnemyStatesHost.OnGuestReady();
             Session.GuestReady += () => ActorsHost.OnGuestReady();
             Session.GuestReady += () => OperatorHost.OnGuestReady();
             Session.GuestReady += () => AnomalyHost.OnGuestReady();
@@ -219,6 +225,7 @@ namespace WTTG2MP.Game
                 BuildingHost.Update(Session, Ghosts, GuardHost.GuardVpn);
                 ActorsHost.Update(Session);
                 OperatorHost.Update(Session, HostSync);
+                EnemyStatesHost.Update(Session, OperatorHost.Threats);
                 GuardHost.Update(Session, HostSync);
                 CoopHost.Update(Session, HostSync);
                 AnomalyHost.Update(Session, HostSync, OperatorHost);
@@ -343,6 +350,7 @@ namespace WTTG2MP.Game
             Cheats.Handle(msg);
             GuestMirror.Handle(msg);
             BuildingGuest.Handle(msg);
+            EnemyStatesGuest.Handle(msg);
             ActorsGuest.Handle(msg);
             OperatorGuest.Handle(msg);
             GuardGuest.Handle(Session, msg);

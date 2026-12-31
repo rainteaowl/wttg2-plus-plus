@@ -223,10 +223,40 @@ namespace WTTG2MP.Core.State
         /// </summary>
         public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop)
         {
+            return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop, ThreatStep.None);
+        }
+
+        /// <summary>The same, incorporating P2 step detail for tracked WTTG2+ enemies.</summary>
+        public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop, ThreatStep executionerStep)
+        {
             if (enemyState == EnemyBreather && !hackerAtDeadDrop) line = "The Breather is after the hacker";
-            string plus = EnemySet.PlusBanner(allEnemies);
+            string plus = EnemySet.PlusBanner(allEnemies, s => s == EnemySet.Executioner ? ExecutionerBanner(executionerStep) : null);
             if (plus == null) return line;
             return line == null ? plus : line + " - " + plus;
+        }
+
+        /// <summary>Banner phrase for the Executioner while he holds the enemy state (null falls back to "The Executioner is here").</summary>
+        public static string ExecutionerBanner(ThreatStep step)
+        {
+            switch (step)
+            {
+                case ThreatStep.ExecutionerHallEnter:
+                case ThreatStep.ExecutionerWhistle:
+                    return "The Executioner is patrolling the hallway";
+                case ThreatStep.ExecutionerHallWalk:
+                    return "The Executioner is outside the apartment";
+                case ThreatStep.ExecutionerHallLeave:
+                    return "The Executioner is leaving the hallway";
+                case ThreatStep.ExecutionerAlerted:
+                    return "The Executioner heard the hacker";
+                case ThreatStep.ExecutionerDoorKick:
+                    return "The Executioner kicked the main door in";
+                case ThreatStep.ExecutionerDeskJump:
+                case ThreatStep.ExecutionerPunch:
+                    return "The Executioner is in the apartment";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>The ENEMY_STATE value that belongs to a threat kind.</summary>
@@ -239,6 +269,12 @@ namespace WTTG2MP.Core.State
                 case ThreatKind.DollMaker: return EnemyDollMaker;
                 case ThreatKind.Police: return EnemyPolice;
                 case ThreatKind.Breather: return EnemyBreather;
+                case ThreatKind.BombMaker: return EnemySet.BombMaker;
+                case ThreatKind.Tanner: return EnemySet.Tanner;
+                case ThreatKind.Kidnapper: return EnemySet.Kidnapper;
+                case ThreatKind.Executioner: return EnemySet.Executioner;
+                case ThreatKind.Delfalco: return EnemySet.Delfalco;
+                case ThreatKind.NewNoir: return EnemySet.NewNoir;
                 default: return EnemyIdle;
             }
         }
@@ -268,6 +304,8 @@ namespace WTTG2MP.Core.State
                     if (!ownsScanner) return null; // the operator only knows what the scanner says
                     if (phase == ThreatPhase.Warning) return "Police scanner: a trace is closing in";
                     return phase == ThreatPhase.End ? "Police scanner: quiet" : "Police scanner: units dispatched";
+                case ThreatKind.Executioner:
+                    return phase == ThreatPhase.End ? "The Executioner is gone" : "The Executioner is in the 8th floor hallway";
                 default:
                     return null;
             }

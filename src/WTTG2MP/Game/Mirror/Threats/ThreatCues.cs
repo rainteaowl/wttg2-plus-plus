@@ -22,12 +22,12 @@ namespace WTTG2MP.Game.Mirror.Threats
         public static int Played { get; private set; }
         public static string Last { get; private set; }
 
-        public static void Play(ThreatKind kind, ThreatPhase phase, ThreatStep step)
+        public static void Play(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView = true)
         {
             try
             {
                 Replay.Begin();
-                string cue = Do(kind, phase, step);
+                string cue = Do(kind, phase, step, consoleView);
                 if (cue == null) return;
                 Played++;
                 Last = cue;
@@ -43,8 +43,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
-        static string Do(ThreatKind kind, ThreatPhase phase, ThreatStep step)
+        static string Do(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView)
         {
+            if (ThreatTracker.IsPlus(kind))
+                return PlusEnemyRegistry.PlayCue(kind, phase, step, consoleView);
             if (kind == ThreatKind.Hitman && step == ThreatStep.HitmanLockPick)
             {
                 DoorTrigger d = LookUp.Doors != null ? LookUp.Doors.MainDoor : null;
@@ -54,6 +56,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             if (kind == ThreatKind.DollMaker)
             {
+                if (!consoleView) return null;
                 DollMakerManager m = EnemyManager.DollMakerManager;
                 AudioFileDefinition music = m != null ? DollMakerMusic(m) : null;
                 if (music == null || GameManager.AudioSlinger == null) return null;

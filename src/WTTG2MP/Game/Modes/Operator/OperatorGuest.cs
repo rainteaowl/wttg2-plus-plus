@@ -102,6 +102,17 @@ namespace WTTG2MP.Game.Modes.Operator
                     : (Plugin.Instance.BuildingGuest != null ? Plugin.Instance.BuildingGuest.Target : null);
             }
         }
+        /// <summary>Current WTTG2+ enemy lifecycle states (null on original game or before first message).</summary>
+        public EnemyStates EnemyStates
+        {
+            get
+            {
+                if (!GameCompat.Plus || Plugin.Instance == null) return null;
+                return SoloEngaged
+                    ? (Plugin.Instance.EnemyStatesHost != null && Plugin.Instance.EnemyStatesHost.HasWorld ? Plugin.Instance.EnemyStatesHost.Current : null)
+                    : (Plugin.Instance.EnemyStatesGuest != null ? Plugin.Instance.EnemyStatesGuest.Target : null);
+            }
+        }
         public CameraBoard Board { get { return board; } }
         public FeedRig Feeds { get { return feeds; } }
         /// <summary>"Operator + anomalies": the board, the render-scoped stage, reports and acknowledgements.</summary>
@@ -186,7 +197,7 @@ namespace WTTG2MP.Game.Modes.Operator
                 if (HostWorld == null) return null;
                 bool deadDrop = HostAvatar != null && (HostAvatar.Location == Core.Interp.InterpolationBuffer.LocationDeadDrop || HostAvatar.Location == Core.Interp.InterpolationBuffer.LocationDeadDropRoom);
                 string line = ThreatBoard.Banner(HostWorld.EnemyState, hostState, threats.StepOf(ThreatKind.Hitman), threats.StepOf(ThreatKind.DollMaker), HostWorld.PowerOn, deadDrop);
-                return GameCompat.Plus ? ThreatBoard.PlusBanner(line, HostWorld.EnemyState, HostWorld.AllEnemies, deadDrop) : line;
+                return GameCompat.Plus ? ThreatBoard.PlusBanner(line, HostWorld.EnemyState, HostWorld.AllEnemies, deadDrop, threats.StepOf(ThreatKind.Executioner)) : line;
             }
         }
         public string ClockText { get { return HostWorld != null && HostWorld.HasClock ? WorldState.ClockText(HostWorld.Hour, HostWorld.Minute) : "--:--"; } }
@@ -243,7 +254,8 @@ namespace WTTG2MP.Game.Modes.Operator
         {
             ThreatEventsReceived++;
             if (!threats.Apply(e.Kind, e.Phase, e.Step, e.Detail)) return;
-            if (Engaged) ThreatCues.Play(e.Kind, e.Phase, e.Step);
+            bool guardWorld = Plugin.Instance != null && Plugin.Instance.GuardGuest != null && Plugin.Instance.GuardGuest.Engaged;
+            if (!SoloEngaged && (Engaged || guardWorld)) ThreatCues.Play(e.Kind, e.Phase, e.Step, Engaged);
             if (e.Phase == ThreatPhase.Kill)
             {
                 CutToHost();
@@ -410,9 +422,11 @@ namespace WTTG2MP.Game.Modes.Operator
                 }
                 // WTTG2+ also locks the enemies for a while (a tarot card)
                 if (!GameCompat.Plus && t.EnemyState != lastTarget.EnemyState && t.EnemyState == ThreatBoard.EnemyLocked) Add("The night is over", false);
+                bool skipTracked = HostSendsPlusThreats();
                 uint now = t.AllEnemies, was = lastTarget.AllEnemies;
                 for (byte s = EnemySet.FirstPlus; now != was && s <= WorldState.MaxEnemyState; s++)
-                    if (EnemySet.Has(now ^ was, s)) Add(EnemySet.PlusName(s) + (EnemySet.Has(now, s) ? " is here" : " is gone"), EnemySet.Has(now, s));
+                    if (EnemySet.Has(now ^ was, s) && !(skipTracked && EnemySet.Has(EnemySet.PlusTracked, s)))
+                        Add(EnemySet.PlusName(s) + (EnemySet.Has(now, s) ? " is here" : " is gone"), EnemySet.Has(now, s));
                 lastTarget.CopyFrom(t);
             }
             else
@@ -544,11 +558,12 @@ namespace WTTG2MP.Game.Modes.Operator
             ActorRegistry actors = SoloEngaged ? (Plugin.Instance.ActorsHost != null ? Plugin.Instance.ActorsHost.Registry : null)
                 : Plugin.Instance.ActorsGuest != null ? Plugin.Instance.ActorsGuest.Registry : null;
             byte enemy = HostWorld != null ? HostWorld.EnemyState : ThreatBoard.EnemyIdle;
+            uint allEnemies = HostWorld != null ? HostWorld.AllEnemies : 0u;
             if (actors != null)
                 foreach (ActorDef d in actors.All)
                 {
                     MarkerKind k;
-                    if (!MapMarkers.KindOfActor(d.Id, out k) || !MapMarkers.ThreatLive(k, enemy, threats.IsActive(MapMarkers.ThreatOf(k))) || !Shown(d)) continue;
+                    if (!MapMarkers.KindOfActor(d.Id, out k) || !MapMarkers.ThreatLive(k, enemy, allEnemies, threats.IsActive(MapMarkers.ThreatOf(k))) || !Shown(d)) continue;
                     Vector3 p = d.Root.position;
                     MapMarkers.Add(raw, map, k, null, p.x, p.y, p.z, BuildingModel.LocNone);
                 }
@@ -630,6 +645,15 @@ namespace WTTG2MP.Game.Modes.Operator
                 main.usePhysicalProperties = false;
             }
             main.fieldOfView = fov;
+        }
+
+        bool HostSendsPlusThreats()
+        {
+            if (!GameCompat.Plus || Plugin.Instance == null) return false;
+            MpSession s = Plugin.Instance.Session;
+            if (s == null) return false;
+            if (s.Solo) return true;
+            return s.Guest != null && s.Guest.Welcome != null && s.Guest.Welcome.HostProtoMinor >= ProtocolInfo.PlusEnemiesMinor;
         }
 
         bool HasElevatorFeature()

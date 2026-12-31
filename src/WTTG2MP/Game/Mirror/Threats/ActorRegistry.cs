@@ -83,7 +83,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         }
 
         /// <summary>Finds every actor of the loaded world (inactive ones too); keeps the guest's root-motion switch.</summary>
-        public void Scan()
+        public void Scan(bool isHost = false)
         {
             var old = new Dictionary<string, ActorDef>(byId, StringComparer.Ordinal);
             Clear();
@@ -148,12 +148,24 @@ namespace WTTG2MP.Game.Mirror.Threats
                     Depth = DepthOf(helper.transform),
                 });
             }
+            if (GameCompat.Plus)
+            {
+                var plus = new List<ActorDef>();
+                PlusEnemyRegistry.RegisterActors(plus, isHost);
+                foreach (ActorDef d in plus) Add(d);
+            }
             actors.Sort((a, b) => a.Depth != b.Depth ? a.Depth.CompareTo(b.Depth) : string.CompareOrdinal(a.Id, b.Id));
             foreach (ActorDef d in actors)
             {
                 ActorDef was;
                 if (old.TryGetValue(d.Id, out was) && was.Root == d.Root) d.RootMotionOff = was.RootMotionOff;
             }
+        }
+
+        /// <summary>Host: updates dynamic WTTG2+ actor references (instantiated prefabs and moving sound hubs).</summary>
+        public void RefreshDynamicHostActors()
+        {
+            if (GameCompat.Plus) PlusEnemyRegistry.RefreshHostActors();
         }
 
         void Add(ActorDef d)
@@ -191,20 +203,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                 Lights = go.GetComponentsInChildren<Light>(true),
                 Depth = DepthOf(go.transform),
             };
-            if (d.Animator != null && d.Animator.runtimeAnimatorController != null)
-            {
-                var ps = new List<AnimatorControllerParameter>();
-                try
-                {
-                    foreach (AnimatorControllerParameter p in d.Animator.parameters)
-                        if (p.type != AnimatorControllerParameterType.Trigger && ps.Count < ActorState.MaxParams) ps.Add(p);
-                }
-                catch (Exception e)
-                {
-                    MpLog.Warn("actor " + id + ": animator parameters not readable: " + e.Message);
-                }
-                d.Params = ps.ToArray();
-            }
+            d.Params = ReadAnimatorParams(id, d.Animator);
             var hitman = c as HitmanBehaviour;
             if (hitman != null)
             {
@@ -214,6 +213,22 @@ namespace WTTG2MP.Game.Mirror.Threats
             var doll = c as DollMakerBehaviour;
             if (doll != null && doll.ManikinTransform != null && doll.ManikinTransform.IsChildOf(doll.transform)) d.Subs = new[] { doll.ManikinTransform };
             return d;
+        }
+
+        internal static AnimatorControllerParameter[] ReadAnimatorParams(string id, Animator a)
+        {
+            if (a == null || a.runtimeAnimatorController == null) return new AnimatorControllerParameter[0];
+            var ps = new List<AnimatorControllerParameter>();
+            try
+            {
+                foreach (AnimatorControllerParameter p in a.parameters)
+                    if (p.type != AnimatorControllerParameterType.Trigger && ps.Count < ActorState.MaxParams) ps.Add(p);
+            }
+            catch (Exception e)
+            {
+                MpLog.Warn("actor " + id + ": animator parameters not readable: " + e.Message);
+            }
+            return ps.ToArray();
         }
 
         static int DepthOf(Transform t)
@@ -325,6 +340,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             int n = Math.Min(d.PartCount, s.PartCount);
             for (int i = 0; i < n; i++) d.SetPart(i, (s.Parts & (1UL << i)) != 0);
+            for (int i = n; i < d.PartCount; i++) d.SetPart(i, false);
             if (d.WriteFlags != null) d.WriteFlags(s.Flags);
             for (int i = 0; i < d.Subs.Length && i < s.Subs.Count; i++)
             {
@@ -341,6 +357,23 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 a.applyRootMotion = false;
                 d.RootMotionOff = true;
+            }
+            if (s.PartCount == 0 && s.Layers.Count == 0 && s.Params.Count == 0)
+            {
+                // Dynamic host actor was despawned/destroyed: reset puppet animator params and applied state so the next spawn transitions cleanly.
+                e.AppliedHash.Clear();
+                for (int i = 0; i < d.Params.Length; i++)
+                {
+                    AnimatorControllerParameter par = d.Params[i];
+                    switch (par.type)
+                    {
+                        case AnimatorControllerParameterType.Float: a.SetFloat(par.nameHash, 0f); break;
+                        case AnimatorControllerParameterType.Int: a.SetInteger(par.nameHash, 0); break;
+                        case AnimatorControllerParameterType.Bool: a.SetBool(par.nameHash, false); break;
+                    }
+                }
+                e.Snap = false;
+                return;
             }
             if (Math.Abs(a.speed - s.AnimSpeed) > 0.001f) a.speed = s.AnimSpeed;
             if (s.Params.Count == d.Params.Length)

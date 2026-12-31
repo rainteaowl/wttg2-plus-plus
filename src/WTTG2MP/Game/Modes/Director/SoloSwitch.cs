@@ -97,6 +97,7 @@ namespace WTTG2MP.Game.Modes.Director
                     if (snap.HasAvatar && snap.Avatar != null) op.OnHostAvatar(snap.Avatar);
                     continue;
                 }
+                if (Plugin.Instance != null && Plugin.Instance.EnemyStatesGuest != null) Plugin.Instance.EnemyStatesGuest.Handle(msg);
                 op.Handle(msg);
                 director.Handle(s, op, msg);
             }

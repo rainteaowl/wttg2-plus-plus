@@ -130,6 +130,15 @@ namespace WTTG2MP.Game.Smoke
             report.Add("same_difficulty", s.Guest.HostDifficulty == GameDifficulty.Casual && GameCompat.Difficulty == GameDifficulty.Casual,
                 "host " + s.Guest.HostDifficulty + ", guest " + GameCompat.Difficulty);
             report.Add("same_date_events", s.Guest.HostEvents == GameCompat.Events, "host " + s.Guest.HostEvents + ", guest " + GameCompat.Events);
+            bool exeActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.ExecutionerAdapter.ActorWalkId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.ExecutionerAdapter.ActorKillId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.ExecutionerAdapter.ActorSoundId) != null;
+            report.Add("executioner_mirror_actors_registered", exeActorsOk, null);
+            bool enemyStatesOk = false;
+            IEnumerator esw = Wait(() => plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null, 15f, r => enemyStatesOk = r);
+            while (esw.MoveNext()) yield return null;
+            report.Add("enemy_states_received", enemyStatesOk, plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null ? plugin.EnemyStatesGuest.Target.Summary() : "none");
 
             bool done = false;
             w = Wait(() => inbox.Count > 0 || !s.IsGuestActive, 180f, r => ok = r);

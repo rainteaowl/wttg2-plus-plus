@@ -178,7 +178,36 @@ namespace WTTG2MP.Game
             {
                 SkipPlus(l, "BombMakerManager", "no Bomb Maker of its own", "Update", "ReleaseTheBombMaker", "ReleaseTheBombMakerInstantly");
                 SkipPlus(l, "KidnapperManager", "no Kidnapper of its own", "Update", "ReleaseKidnapper", "AddKidnapperPowerEvent", "ExecutePowerOffEvent");
-                SkipPlus(l, "EXEManager", "no Executioner of its own", "Update", "TriggerJump");
+                SkipPlus(l, "EXEManager", "no Executioner of its own", "Update", "ReleaseExecutor", "StagePatrol");
+                l.Add(PlusSkipAndPost("EXEManager", "Spawn", "WTTG2+ P2: guest skip; host Executioner patrol start",
+                    typeof(ExecutionerPatches), "SpawnPostfix"));
+                l.Add(PlusSkipAndPost("EXEManager", "DeSpawn", "WTTG2+ P2: guest skip; host Executioner patrol end",
+                    typeof(ExecutionerPatches), "DeSpawnPostfix"));
+                l.Add(PlusHook("EXEManager", "TriggerJump", "WTTG2+ P2: guest skip; host Executioner alerted at PC",
+                    typeof(ExecutionerPatches), "TriggerJumpPrefix", "TriggerJumpPostfix"));
+                l.Add(PlusSkipAndPost("EXEManager", "ComputerJump", "WTTG2+ P2: guest skip; host Executioner desk jump",
+                    typeof(ExecutionerPatches), "ComputerJumpPostfix"));
+                l.Add(PlusSkipAndPost("EXEManager", "DoorKickKill", "WTTG2+ P2: guest skip; host Executioner door kick",
+                    typeof(ExecutionerPatches), "DoorKickKillPostfix"));
+                l.Add(PlusHook("EXEManager", "PunchPlayer", "WTTG2+ P2: guest skip; host Executioner punch",
+                    typeof(ExecutionerPatches), "PunchPlayerPrefix", "PunchPlayerPostfix"));
+                l.Add(PlusSkipAndPost("WalkingEXE", "stageMe", "WTTG2+ P2: guest skip; host Executioner hallway walk",
+                    typeof(ExecutionerPatches), "WalkingStagePostfix"));
+                l.Add(PlusHook("EXEAHOManager", "MoveMeToElevator", "WTTG2+ P2: host Executioner whistling down hallway",
+                    typeof(ExecutionerPatches), null, "MoveMeToElevatorPostfix"));
+                l.Add(PlusHook("EXEAHOManager", "MoveMeToStairwayDoor", "WTTG2+ P2: host Executioner leaving hallway",
+                    typeof(ExecutionerPatches), null, "MoveMeToStairwayPostfix"));
+                foreach (string f in new[] { "Ins", "fireTimeStamp", "fireWindow", "fireWindowActive", "IsActive", "jumpTriggered", "PUNCH", "myAnimator" })
+                    l.Add(PlusField("EXEManager", f, "WTTG2+ P2: Executioner state and figure"));
+                l.Add(PlusMethod("EXEManager", "DevEnemyTimerChange", "WTTG2+ P2: Executioner timer hurry"));
+                l.Add(PlusField("WalkingEXE", "WIDE", "WTTG2+ P2: Executioner wide walk scale"));
+                foreach (string f in new[] { "Ins", "theAho", "stairwayVector" })
+                    l.Add(PlusField("EXEAHOManager", f, "WTTG2+ P2: Executioner moving hallway audio hub"));
+                l.Add(PlusMethod("TarotVengeance", "Killed", "WTTG2+ P2: enemy removed by Tarot Vengeance"));
+                l.Add(PlusField("CustomObjectLookUp", "ExecutionerPrefab", "WTTG2+ P2: Executioner mirror puppet prefab"));
+                foreach (string f in new[] { "hallDoorOpenClose", "whistlingReverb", "exeJump", "exePunch1" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Executioner audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "EXECUTIONER", Core.State.EnemySet.Executioner, "WTTG2+ P2: Executioner enemy state id"));
                 SkipPlus(l, "TannerManager", "no Tanner of its own", "Update");
                 SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StartAlleywayPatrol", "StageBehindJump");
                 SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Stage8thFloor", "Spawn8thFloor", "SpawnOnAlleywayEntry", "StageBehindJump");
@@ -765,6 +794,18 @@ namespace WTTG2MP.Game
                 Resolve = () => GameCompat.TypeOf(type) != null ? AccessTools.Method(GameCompat.TypeOf(type), method) : null,
                 Prefix = prefix != null ? AccessTools.Method(patchClass, prefix) : null,
                 Postfix = postfix != null ? AccessTools.Method(patchClass, postfix) : null,
+            };
+        }
+
+        static HookTarget PlusSkipAndPost(string type, string method, string purpose, Type patchClass, string postfix)
+        {
+            return new HookTarget
+            {
+                Id = type + "." + method,
+                Purpose = purpose,
+                Resolve = () => GameCompat.TypeOf(type) != null ? AccessTools.Method(GameCompat.TypeOf(type), method) : null,
+                Prefix = AccessTools.Method(typeof(GuestSchedulers), "SkipPrefix"),
+                Postfix = AccessTools.Method(patchClass, postfix),
             };
         }
 

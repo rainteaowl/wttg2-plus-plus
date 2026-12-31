@@ -3323,3 +3323,32 @@ every console, the Assistant, the director's summary and the rival panel read). 
   is false. `BuildingState.Summary()` and `GuardGuest.Send` redact the 5-digit keypad code from logs. `ViewLods`
   invalidates its cached `DistanceLOD` array on `SceneManager.sceneLoaded` / `sceneUnloaded` as well as `Engage` and
   `ViewOff`.
+
+### R165. WTTG2+ P2 enemy adapter foundation and Executioner sync (31 Dec 2026)
+- **Shared enemy adapter & lifecycle state (plus-plan 4.2, 4.3, protocol 1.18).** `IPlusEnemyAdapter` and
+  `PlusEnemyRegistry` (`Game/Mirror/Threats/PlusEnemies.cs`) establish the five-job contract for WTTG2+ enemies
+  (guest hold-back, lifecycle state, figures + moving spatial audio, director start hook, and watchdog backing),
+  remaining completely inert on the original game. `EnemyStates` / `EnemyStatesMsg` (`MsgType.EnemyStates = 0x2D`,
+  `Core/State/EnemyLifecycle.cs`) carries per-enemy `EnemyPhase` (`Absent`, `Waiting`, `Released`, `Visiting`,
+  `Removed`), active `ThreatStep`, and remaining timer seconds (`EnemyStatesSender` sends full on Ready/resume,
+  immediately on discrete phase/step changes, and at most once a second while timers tick).
+- **ThreatKind / ThreatStep extension & backwards compatibility.** `ThreatKind` adds WTTG2+ enemies (`BombMaker`..`NewNoir`,
+  6..11) and `ThreatStep` adds Executioner's steps (`50..57`). `EnemySet.PlusTracked` gates which WTTG2+ enemies
+  `ThreatTracker.Reconcile` tracks (currently `Executioner`), while untracked P2 enemies keep their P0 mutex log lines.
+  `ProtocolInfo.ProtoMinor` rises to `18` (`PlusEnemiesMinor = 18`) without raising `RequiredGuestMinor`: pre-1.18
+  guests remain playable because the host gates `EnemyStates`, non-Kill plus `ThreatEvent` / `ThreatSnapshot` entries,
+  and `Plus*` dynamic actors on `GuestProtoMinor >= PlusEnemiesMinor` (and maps plus `Kill` killers to `ThreatKind.None`
+  for pre-1.18 guests). `OperatorGuest.LogWorldChanges` skips `EnemySet.PlusTracked` when connected to a 1.18+ host (or
+  solo) so the operator's log does not duplicate `ThreatEvent` entries.
+- **Dynamic prefab puppets and moving hallway sound.** Because WTTG2+'s Executioner instantiates `ExecutionerPrefab` on
+  demand (`WalkingEXE` during patrol, `EXEManager.SpawnMesh` for kills) and moves an `AudioHubObject` along floor 8
+  (`EXEAHOManager`), `ExecutionerAdapter` registers three permanent `ActorRegistry` slots (`PlusExeWalk`, `PlusExeKill`,
+  `PlusExeSound`): on the host they bind dynamically to the live instances (`RefreshDynamicHostActors`), and on the guest
+  `PlusExeWalk` / `PlusExeKill` drive inert `ExecutionerPrefab` puppets (colliders and `NavMeshAgent` disabled, root
+  motion off, renderers hidden when `PartCount == 0` with animator parameters reset on despawn) while `PlusExeSound`
+  drives a passive `AudioHubObject` that plays spatial `hallDoorOpenClose` and `whistlingReverb` cues in Operator,
+  Director, and Guard modes (and stops immediately when the host destroys `EXEAHOManager`). 2D jump/punch cues play only
+  in console view and never duplicate in solo mode.
+- **Building map & Theme palette.** `MarkerKind.Executioner` (`X`, mapped to `Palette.SlotDanger` so `Palette.Slots`
+  keeps its 40 original slots unchanged and the marker stays distinct from the elevator's `E`) shows visible Executioner figures on the building map using `WorldState.AllEnemies`,
+  and the map legend adds `executioner` only when `GameCompat.Plus` is true.

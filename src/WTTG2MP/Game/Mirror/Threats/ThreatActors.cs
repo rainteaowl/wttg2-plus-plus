@@ -18,11 +18,13 @@ namespace WTTG2MP.Game.Mirror.Threats
         readonly ActorRegistry registry = new ActorRegistry();
         readonly ActorSyncSender sender = new ActorSyncSender();
         readonly List<ActorState> states = new List<ActorState>();
+        readonly List<ActorState> wireStates = new List<ActorState>();
         bool wasLive;
         bool readyInThisWorld;
         float liveSince;
         bool rescanned;
         ENEMY_STATE lastEnemy;
+        uint lastEnemies;
 
         public ActorRegistry Registry { get { return registry; } }
         public ActorSyncSender Sender { get { return sender; } }
@@ -51,7 +53,9 @@ namespace WTTG2MP.Game.Mirror.Threats
                     readyInThisWorld = false;
                     registry.Clear();
                     states.Clear();
+                    wireStates.Clear();
                     sender.Reset();
+                    PlusEnemyRegistry.ResetWorld();
                 }
                 return;
             }
@@ -61,22 +65,34 @@ namespace WTTG2MP.Game.Mirror.Threats
                 liveSince = Time.realtimeSinceStartup;
                 rescanned = false;
                 lastEnemy = GameCompat.EnemyState;
-                registry.Scan();
+                lastEnemies = GameCompat.Enemies;
+                registry.Scan(true);
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
             }
-            else if ((!rescanned && Time.realtimeSinceStartup - liveSince > RescanAfter) || GameCompat.EnemyState != lastEnemy)
+            else if ((!rescanned && Time.realtimeSinceStartup - liveSince > RescanAfter)
+                || GameCompat.EnemyState != lastEnemy || GameCompat.Enemies != lastEnemies)
             {
                 // late additive loads once, and on every change of the enemy mutex (a pool may create an actor)
                 int before = registry.Count;
                 rescanned = true;
                 lastEnemy = GameCompat.EnemyState;
-                registry.Scan();
+                lastEnemies = GameCompat.Enemies;
+                registry.Scan(true);
                 if (registry.Count != before) MpLog.Info("enemy actors after rescan: " + registry.Count);
             }
+            registry.RefreshDynamicHostActors();
             if (!s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
             registry.Read(states);
+            IList<ActorState> toSend = states;
+            if (GameCompat.Plus && !s.Solo && s.Host.GuestProtoMinor < ProtocolInfo.PlusEnemiesMinor)
+            {
+                wireStates.Clear();
+                for (int i = 0; i < states.Count; i++)
+                    if (!PlusEnemyRegistry.IsPlusActorId(states[i].Id)) wireStates.Add(states[i]);
+                toSend = wireStates;
+            }
             bool full = sender.NeedsFull;
-            int n = sender.Update(states, MpSession.Now, m => s.Host.Send(m));
+            int n = sender.Update(toSend, MpSession.Now, m => s.Host.Send(m));
             if (full && !sender.NeedsFull) MpLog.Info("sent the enemy actors: " + n + " (" + Visible() + " visible)");
         }
 
@@ -133,6 +149,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             applied.Clear();
             missingSince.Clear();
             warned.Clear();
+            PlusEnemyRegistry.StopAudio();
         }
 
         public void Update(GuestMirror gm)
@@ -145,13 +162,14 @@ namespace WTTG2MP.Game.Mirror.Threats
                     wasLive = false;
                     registry.Clear();
                     Reset();
+                    PlusEnemyRegistry.ResetWorld();
                 }
                 return;
             }
             if (!wasLive)
             {
                 wasLive = true;
-                registry.Scan();
+                registry.Scan(false);
                 lastScan = Time.realtimeSinceStartup;
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
             }
@@ -206,7 +224,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (unknown && t - lastScan > RescanInterval)
             {
                 lastScan = t;
-                registry.Scan();
+                registry.Scan(false);
             }
         }
 
