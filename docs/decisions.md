@@ -3492,3 +3492,23 @@ every console, the Assistant, the director's summary and the rival panel read). 
 - **Decision.** Each adapter keeps the last applied bit (cleared in `OnWorldReset`) and stops its audio only when the
   bit falls from set to clear. The Kidnapper keeps `NothingHere` playing on End and when the bit falls; a kill, a
   spotted or jump cut, and `StopAudio` still silence it.
+
+### R175. WTTG2+ P2 review: parked figures, original-game cues, host cost, laser end (31 Dec 2026)
+- **Parked figures off the map.** The game's `DeSpawn` parks figures at the world origin (Delfalco, the New Noir
+  pair), and our guest puppets wait at y -100 / -500. `BuildingModel.FloorOf` clamps such heights to floor 1, so the
+  operator map showed phantom floor 1 markers. `MapMarkers.IsParked` (within 1 m of the origin, or below y -1) drops
+  them. No modelled area comes near: the floor 1 corridor is 4.4 m from the origin, the lobby 7.7 m, and every area
+  starts at y -0.5 or higher (Core tests check this).
+- **Original-game cues unchanged.** The R165 cue gate (none in the solo test, cues for the Guard guest too) applies only
+  on WTTG2+. The original game plays the cues as before: whenever the operator console is engaged.
+- **Host cost.** Scene searches for unbound WTTG2+ figures (`FindObjectOfType` for `WalkingEXE` and the four Bomb Maker
+  jump prefabs) run at most 5 times a second (`PlusEnemyRegistry.SearchDue`). The gate re-arms while the enemy is not
+  visiting, so the first frame of a visit still searches at once. The bindings are refreshed only with a guest
+  connected, and the lifecycle is read only for a ready guest or the solo console. `TarotVengeance.Killed` gets an
+  argument array built once.
+- **Laser end.** `DespawnLucasLaser` ends the hitman's visit through `HitManManager.LaserDespawned`, which drops the
+  mutex. The host sends Hitman End right after `HitmanLaserGone`. `laserActive` is already false then (R172), so this
+  End replaces the later reconcile End instead of adding a second one. The guest plays the stairway jump's `JumpHit7`
+  and `wttg1_laugh` for `BreatherFloor8Jump` in console view.
+- **Watchdog unchanged.** WTTG2+ holds other than the doll maker's stay backed (R146). The adapters' `Backing` text is
+  diagnostic only.
