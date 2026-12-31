@@ -88,6 +88,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (!GameCompat.Plus) return;
             Register(new ExecutionerAdapter());
             Register(new KidnapperAdapter());
+            Register(new TannerAdapter());
         }
 
         static void Register(IPlusEnemyAdapter a)

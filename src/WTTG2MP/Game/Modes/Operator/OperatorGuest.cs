@@ -198,8 +198,7 @@ namespace WTTG2MP.Game.Modes.Operator
                 bool deadDrop = HostAvatar != null && (HostAvatar.Location == Core.Interp.InterpolationBuffer.LocationDeadDrop || HostAvatar.Location == Core.Interp.InterpolationBuffer.LocationDeadDropRoom);
                 string line = ThreatBoard.Banner(HostWorld.EnemyState, hostState, threats.StepOf(ThreatKind.Hitman), threats.StepOf(ThreatKind.DollMaker), HostWorld.PowerOn, deadDrop);
                 return GameCompat.Plus
-                    ? ThreatBoard.PlusBanner(line, HostWorld.EnemyState, HostWorld.AllEnemies, deadDrop,
-                        threats.StepOf(ThreatKind.Executioner), threats.StepOf(ThreatKind.Kidnapper))
+                    ? ThreatBoard.PlusBanner(line, HostWorld.EnemyState, HostWorld.AllEnemies, deadDrop, threats)
                     : line;
             }
         }

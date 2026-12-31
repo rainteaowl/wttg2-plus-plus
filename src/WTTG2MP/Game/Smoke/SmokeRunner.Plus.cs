@@ -139,6 +139,10 @@ namespace WTTG2MP.Game.Smoke
                 && plugin.ActorsGuest.Registry.Get(Mirror.Threats.KidnapperAdapter.ActorFigureId) != null
                 && plugin.ActorsGuest.Registry.Get(Mirror.Threats.KidnapperAdapter.ActorSoundId) != null;
             report.Add("kidnapper_mirror_actors_registered", kidActorsOk, null);
+            bool tannerActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.TannerAdapter.ActorFigureId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.TannerAdapter.ActorSyringeId) != null;
+            report.Add("tanner_mirror_actors_registered", tannerActorsOk, null);
             bool enemyStatesOk = false;
             IEnumerator esw = Wait(() => plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null, 15f, r => enemyStatesOk = r);
             while (esw.MoveNext()) yield return null;

@@ -3369,3 +3369,20 @@ every console, the Assistant, the director's summary and the rival panel read). 
   immediately on `KidnapperSpotted`, `NothingHere`, `End`, `Kill`, `Flags == 0`, or disconnect via `StopAudio`).
   Guest kill-switch skips `KidnapperNewBehaviour.{AddJump, AddOutsideJump, ExecPCAnimation, ExecOutsideAnimation, PunchPlayer}`
   and `KidnapperManager.{Update, ReleaseKidnapper, AddKidnapperPowerEvent, ExecutePowerOffEvent, Jumps_PCJump, Jumps_PIKO, Jumps_POKI}`.
+
+### R167. WTTG2+ P2 Tanner sync (31 Dec 2026)
+- **Adapter & lifecycle (`TannerAdapter`, `TannerPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `Tanner`, `ThreatStep` adds `70..79`, `MarkerKind.Tanner` uses letter `T` and
+  `Palette.SlotCaution`). `ThreatBoard.PlusBanner` gains a `ThreatTracker` overload so `OperatorGuest` reads all tracked
+  WTTG2+ enemy steps without growing parameter lists. Lifecycle reads `Absent` on Casual, `Removed` via
+  `TarotVengeance.Killed`, `Visiting` when `TannerManager.IsActive` or `ENEMY_STATE.TANNER` is set, `Released` with
+  remaining timer from `fireWindow` / `fireTimeStamp`, and `Waiting` before the DOS-coin spend threshold or Tarot Caller.
+- **Dual rig / AnimatorController swap and syringe.** `TannerBehaviour` swaps between its Normal rig (`OriginalTanner` /
+  `OriginalAC` / `TannerHeadLight`) and Custom rig (`CustomTanner` / `CustomAC` / `CustomTannerHeadLight`, used for window
+  visits and peephole scares). `PlusTanner` carries `TannerIsCustom` in `ActorState.Flags` bit 0 (so `ApplyGuestFlags`
+  invokes `SwitchToCustom` / `SwitchToNormal` and refreshes cached animator parameters before `ActorRegistry.Apply` replays
+  the new controller's state) and `processingFootSteps` in bit 1 (driving `ToggleFootSteps` on the guest, stopped on
+  disconnect/end via `StopAudio`). `PlusTannerSyringe` mirrors the child `syringe` local pose and `syringeAC` animator.
+  Spatial cues play `WindowKnockSFX`, `laughSFX`, and `havingFunSFX` on `TannerBehaviour.voiceHub`; console-view cues play
+  `JumpSFX` and `NeedleSFX`. Guest kill-switch skips all scheduling, visit and kill entry points on `TannerManager` and
+  `TannerBehaviour`.

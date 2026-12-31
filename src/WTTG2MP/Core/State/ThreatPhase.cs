@@ -73,6 +73,17 @@ namespace WTTG2MP.Core.State
         KidnapperDoorAmbush = 65,
         KidnapperPcJump = 66,
         KidnapperDoorJump = 67,
+        // WTTG2+ Tanner (P2, protocol 1.18)
+        TannerWindowKnock = 70,
+        TannerWindowPeek = 71,
+        TannerWindowLeave = 72,
+        TannerHallApproach = 73,
+        TannerPeepholeScare = 74,
+        TannerKeypadBlocked = 75,
+        TannerDeskStalk = 76,
+        TannerDoorStalk = 77,
+        TannerDeskJump = 78,
+        TannerDoorJump = 79,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -288,6 +299,7 @@ namespace WTTG2MP.Core.State
             }
             if (r.Contains("WAITING ROOM")) return ThreatKind.Executioner;
             if (r.Contains("KIDNAPPED")) return ThreatKind.Kidnapper;
+            if (r.Contains("STATISTIC")) return ThreatKind.Tanner;
             return ThreatKind.None;
         }
 
@@ -340,6 +352,16 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.KidnapperDoorAmbush: return "The Kidnapper is waiting at the main door";
                 case ThreatStep.KidnapperPcJump: return "The Kidnapper grabbed the hacker at the desk";
                 case ThreatStep.KidnapperDoorJump: return "The Kidnapper grabbed the hacker at the main door";
+                case ThreatStep.TannerWindowKnock: return "Someone is knocking on the apartment window";
+                case ThreatStep.TannerWindowPeek: return "Tanner stared through the apartment window";
+                case ThreatStep.TannerWindowLeave: return "Tanner left the apartment window";
+                case ThreatStep.TannerHallApproach: return "Tanner is walking down the 8th floor hallway";
+                case ThreatStep.TannerPeepholeScare: return "Tanner was scared off at the peephole";
+                case ThreatStep.TannerKeypadBlocked: return "The locked keypad turned Tanner away";
+                case ThreatStep.TannerDeskStalk: return "Tanner is waiting behind the hacker's desk";
+                case ThreatStep.TannerDoorStalk: return "Tanner is waiting outside the main door";
+                case ThreatStep.TannerDeskJump: return "Tanner ambushed the hacker at the desk";
+                case ThreatStep.TannerDoorJump: return "Tanner broke in through the main door";
                 default: return null;
             }
         }

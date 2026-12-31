@@ -192,15 +192,15 @@ namespace WTTG2MP.Core.Tests
             Assert.True(guest.IsActive(ThreatKind.Executioner));
             Assert.Equal(ThreatStep.ExecutionerWhistle, guest.StepOf(ThreatKind.Executioner));
 
-            // Reconcile follows Executioner (even behind another enemy) but leaves untracked P2 enemies (e.g. Tanner) alone
+            // Reconcile follows Executioner (even behind another enemy) but leaves untracked P2 enemies (e.g. Bomb Maker) alone
             var rec = new ThreatTracker { ReconcileAfter = 2.0 };
             var events = new List<ThreatEvent>();
-            uint more = EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.Tanner);
+            uint more = EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.BombMaker);
             rec.Reconcile(ThreatBoard.EnemyCult, more, 10.0, events);
             rec.Reconcile(ThreatBoard.EnemyCult, more, 12.1, events);
             Assert.Contains(events, e => e.Kind == ThreatKind.Cult && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
-            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Tanner);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.BombMaker);
 
             events.Clear();
             rec.Reconcile(ThreatBoard.EnemyIdle, 0u, 20.0, events);
@@ -273,15 +273,15 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(ThreatKind.Kidnapper, ThreatText.KillerOf("you have been kidnapped"));
             Assert.Equal("THE HACKER IS DEAD (YOU HAVE BEEN KIDNAPPED)", ThreatText.KillBanner("YOU HAVE BEEN KIDNAPPED"));
 
-            // Reconcile tracks Kidnapper alongside Executioner, while leaving Tanner untouched
+            // Reconcile tracks Kidnapper alongside Executioner, while leaving Bomb Maker untouched
             var rec = new ThreatTracker { ReconcileAfter = 2.0 };
             var events = new List<ThreatEvent>();
-            uint more = EnemySet.Of(EnemySet.Kidnapper) | EnemySet.Of(EnemySet.Tanner);
+            uint more = EnemySet.Of(EnemySet.Kidnapper) | EnemySet.Of(EnemySet.BombMaker);
             rec.Reconcile(EnemySet.Executioner, more, 10.0, events);
             rec.Reconcile(EnemySet.Executioner, more, 12.1, events);
             Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Kidnapper && e.Phase == ThreatPhase.Start);
-            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Tanner);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.BombMaker);
 
             // Step-specific banners
             uint kidOnly = EnemySet.Of(EnemySet.Kidnapper);
@@ -321,6 +321,63 @@ namespace WTTG2MP.Core.Tests
             Assert.True(MapMarkers.ThreatLive(MarkerKind.Kidnapper, EnemySet.Executioner, EnemySet.Of(EnemySet.Executioner) | kidOnly, false));
             Assert.Equal("K", Palette.MarkerLetter(MarkerKind.Kidnapper));
             Assert.Equal(Palette.MarkerSlot(MarkerKind.Kidnapper).Value.RgbaHex(), Palette.Marker(MarkerKind.Kidnapper).RgbaHex());
+        }
+
+        [Fact]
+        public void Tanner_tracker_banners_logs_kill_text_and_map_marker()
+        {
+            Assert.Equal(ThreatKind.Tanner, ThreatText.KillerOf("YOU BECAME A STATISTIC"));
+            Assert.Equal(ThreatKind.Tanner, ThreatText.KillerOf("you became a statistic"));
+            Assert.Equal("THE HACKER IS DEAD (YOU BECAME A STATISTIC)", ThreatText.KillBanner("YOU BECAME A STATISTIC"));
+
+            // Reconcile tracks Tanner
+            var rec = new ThreatTracker { ReconcileAfter = 2.0 };
+            var events = new List<ThreatEvent>();
+            rec.Reconcile(EnemySet.Tanner, 0u, 10.0, events);
+            rec.Reconcile(EnemySet.Tanner, 0u, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Tanner && e.Phase == ThreatPhase.Start);
+
+            // Step-specific banners (including ThreatTracker overload)
+            uint tannerOnly = EnemySet.Of(EnemySet.Tanner);
+            Assert.Equal("Tanner is here", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.None));
+            Assert.Equal("Tanner is at the window", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerWindowKnock));
+            Assert.Equal("Tanner is leaving the window", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerWindowLeave));
+            Assert.Equal("Tanner is in the 8th floor hallway", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerHallApproach));
+            Assert.Equal("Tanner is leaving the hallway", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerPeepholeScare));
+            Assert.Equal("Tanner is leaving the hallway", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerKeypadBlocked));
+            Assert.Equal("Tanner is behind the hacker", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerDeskStalk));
+            Assert.Equal("Tanner is at the main door", ThreatBoard.PlusBanner(null, EnemySet.Tanner, tannerOnly, false, ThreatStep.None, ThreatStep.None, ThreatStep.TannerDoorStalk));
+
+            var tracker = new ThreatTracker();
+            tracker.Apply(ThreatKind.Tanner, ThreatPhase.Step, ThreatStep.TannerHallApproach, null);
+            tracker.Apply(ThreatKind.Executioner, ThreatPhase.Step, ThreatStep.ExecutionerWhistle, null);
+            uint combo = tannerOnly | EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.Delfalco);
+            Assert.Equal("Tanner is in the 8th floor hallway - The Executioner is patrolling the hallway - Delfalco is here",
+                ThreatBoard.PlusBanner(null, EnemySet.Tanner, combo, false, tracker));
+
+            // Operator log descriptions
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Tanner, ThreatPhase.Start, false));
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Tanner, ThreatPhase.End, false));
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.TannerWindowKnock, ThreatStep.TannerWindowPeek, ThreatStep.TannerWindowLeave,
+                ThreatStep.TannerHallApproach, ThreatStep.TannerPeepholeScare, ThreatStep.TannerKeypadBlocked,
+                ThreatStep.TannerDeskStalk, ThreatStep.TannerDoorStalk, ThreatStep.TannerDeskJump, ThreatStep.TannerDoorJump
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.Tanner, ThreatPhase.Step, step, null, false));
+            }
+
+            // Map marker and palette
+            MarkerKind k;
+            Assert.True(MapMarkers.KindOfActor("PlusTanner", out k));
+            Assert.Equal(MarkerKind.Tanner, k);
+            Assert.False(MapMarkers.KindOfActor("PlusTannerSyringe", out k));
+            Assert.Equal(ThreatKind.Tanner, MapMarkers.ThreatOf(MarkerKind.Tanner));
+            Assert.Equal("Tanner", MapMarkers.KindName(MarkerKind.Tanner));
+            Assert.True(MapMarkers.ThreatLive(MarkerKind.Tanner, ThreatBoard.EnemyCult, EnemySet.Of(ThreatBoard.EnemyCult) | tannerOnly, false));
+            Assert.Equal("T", Palette.MarkerLetter(MarkerKind.Tanner));
+            Assert.Equal(Palette.MarkerSlot(MarkerKind.Tanner).Value.RgbaHex(), Palette.Marker(MarkerKind.Tanner).RgbaHex());
         }
 
         [Fact]

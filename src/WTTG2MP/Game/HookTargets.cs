@@ -234,7 +234,39 @@ namespace WTTG2MP.Game
                 foreach (string f in new[] { "hallDoorOpenClose", "whistlingReverb", "exeJump", "exePunch1" })
                     l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Executioner audio cues"));
                 l.Add(CheckedEnum(typeof(ENEMY_STATE), "EXECUTIONER", Core.State.EnemySet.Executioner, "WTTG2+ P2: Executioner enemy state id"));
-                SkipPlus(l, "TannerManager", "no Tanner of its own", "Update");
+                SkipPlus(l, "TannerManager", "no Tanner of its own", "Update", "StageTannerPatrol", "MainRoomAttackAction", "TheCallerTanner");
+                l.Add(PlusSkipAndPost("TannerManager", "StageWindowPeak", "WTTG2+ P2: guest skip; host Tanner window knock",
+                    typeof(TannerPatches), "WindowKnockPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "TriggerWindowPeak", "WTTG2+ P2: guest skip; host Tanner window peek",
+                    typeof(TannerPatches), "WindowPeekPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "ExitWindowPeak", "WTTG2+ P2: guest skip; host Tanner window leave",
+                    typeof(TannerPatches), "WindowLeavePostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "Spawn", "WTTG2+ P2: guest skip; host Tanner hall approach",
+                    typeof(TannerPatches), "HallApproachPostfix"));
+                l.Add(PlusHook("TannerManager", "PlayerEnteredPeepHole", "WTTG2+ P2: guest skip; host Tanner peephole scare",
+                    typeof(TannerPatches), "PeepHolePrefix", "PeepHolePostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "KeypadDespawnTanner", "WTTG2+ P2: guest skip; host Tanner keypad blocked",
+                    typeof(TannerPatches), "KeypadBlockedPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "StageComputerJump", "WTTG2+ P2: guest skip; host Tanner desk stalk",
+                    typeof(TannerPatches), "DeskStalkPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "StageKickMainDoorJump", "WTTG2+ P2: guest skip; host Tanner door stalk",
+                    typeof(TannerPatches), "DoorStalkPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "DeSpawn", "WTTG2+ P2: guest skip; host Tanner despawn",
+                    typeof(TannerPatches), "DeSpawnPostfix"));
+                SkipPlus(l, "TannerBehaviour", "no Tanner kill of its own", "TriggerKickDoorJump", "AddMainDoorJump", "RunAwayFromDoor");
+                l.Add(PlusSkipAndPost("TannerBehaviour", "TriggerComputerJump", "WTTG2+ P2: guest skip; host Tanner desk jump",
+                    typeof(TannerPatches), "DeskJumpPostfix"));
+                l.Add(PlusSkipAndPost("TannerBehaviour", "TriggerRushPlayerJump", "WTTG2+ P2: guest skip; host Tanner door jump",
+                    typeof(TannerPatches), "DoorJumpPostfix"));
+                foreach (string f in new[] { "Ins", "ForcefullyReleased", "IsHunting", "IsActive", "tannerPopActivated",
+                    "fireTimeStamp", "fireWindow", "fireWindowActive", "JumpSFX", "NeedleSFX", "WindowKnockSFX" })
+                    l.Add(PlusField("TannerManager", f, "WTTG2+ P2: Tanner state and audio"));
+                foreach (string f in new[] { "Ins", "myAC", "syringe", "syringeAC", "voiceHub", "laughSFX", "havingFunSFX",
+                    "TannerIsCustom", "processingFootSteps" })
+                    l.Add(PlusField("TannerBehaviour", f, "WTTG2+ P2: Tanner figure, dual rig and audio"));
+                foreach (string m in new[] { "SwitchToNormal", "SwitchToCustom", "ToggleFootSteps" })
+                    l.Add(PlusMethod("TannerBehaviour", m, "WTTG2+ P2: guest mirrors Tanner rig swap and footsteps"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "TANNER", Core.State.EnemySet.Tanner, "WTTG2+ P2: Tanner enemy state id"));
                 SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StartAlleywayPatrol", "StageBehindJump");
                 SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Stage8thFloor", "Spawn8thFloor", "SpawnOnAlleywayEntry", "StageBehindJump");
                 SkipPlus(l, "MaleNoirBehavior", "no new Noir of its own", "StageBehindJump", "Stage8thFloorHallwayJump");

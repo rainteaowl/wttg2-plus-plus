@@ -228,17 +228,54 @@ namespace WTTG2MP.Core.State
 
         /// <summary>The same, incorporating P2 step detail for tracked WTTG2+ enemies.</summary>
         public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop,
-            ThreatStep executionerStep, ThreatStep kidnapperStep = ThreatStep.None)
+            ThreatStep executionerStep, ThreatStep kidnapperStep = ThreatStep.None, ThreatStep tannerStep = ThreatStep.None)
         {
             if (enemyState == EnemyBreather && !hackerAtDeadDrop) line = "The Breather is after the hacker";
             string plus = EnemySet.PlusBanner(allEnemies, s =>
             {
                 if (s == EnemySet.Executioner) return ExecutionerBanner(executionerStep);
                 if (s == EnemySet.Kidnapper) return KidnapperBanner(kidnapperStep);
+                if (s == EnemySet.Tanner) return TannerBanner(tannerStep);
                 return null;
             });
             if (plus == null) return line;
             return line == null ? plus : line + " - " + plus;
+        }
+
+        /// <summary>The same, reading every tracked WTTG2+ enemy's current step from <paramref name="tracker"/>.</summary>
+        public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop, ThreatTracker tracker)
+        {
+            if (tracker == null) return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop);
+            return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop,
+                tracker.StepOf(ThreatKind.Executioner),
+                tracker.StepOf(ThreatKind.Kidnapper),
+                tracker.StepOf(ThreatKind.Tanner));
+        }
+
+        /// <summary>Banner phrase for Tanner while he holds the enemy state (null falls back to "Tanner is here").</summary>
+        public static string TannerBanner(ThreatStep step)
+        {
+            switch (step)
+            {
+                case ThreatStep.TannerWindowKnock:
+                case ThreatStep.TannerWindowPeek:
+                    return "Tanner is at the window";
+                case ThreatStep.TannerWindowLeave:
+                    return "Tanner is leaving the window";
+                case ThreatStep.TannerHallApproach:
+                    return "Tanner is in the 8th floor hallway";
+                case ThreatStep.TannerPeepholeScare:
+                case ThreatStep.TannerKeypadBlocked:
+                    return "Tanner is leaving the hallway";
+                case ThreatStep.TannerDeskStalk:
+                case ThreatStep.TannerDeskJump:
+                    return "Tanner is behind the hacker";
+                case ThreatStep.TannerDoorStalk:
+                case ThreatStep.TannerDoorJump:
+                    return "Tanner is at the main door";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Banner phrase for the Kidnapper while he holds the enemy state (null falls back to "The Kidnapper is here").</summary>
@@ -338,6 +375,8 @@ namespace WTTG2MP.Core.State
                     return phase == ThreatPhase.End ? "The Executioner is gone" : "The Executioner is in the 8th floor hallway";
                 case ThreatKind.Kidnapper:
                     return phase == ThreatPhase.End ? "The Kidnapper is gone" : "The Kidnapper is here";
+                case ThreatKind.Tanner:
+                    return phase == ThreatPhase.End ? "Tanner is gone" : "Tanner is here";
                 default:
                     return null;
             }

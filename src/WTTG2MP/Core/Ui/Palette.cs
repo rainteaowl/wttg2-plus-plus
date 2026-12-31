@@ -412,6 +412,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.Breather: return SlotMarkerBreather;
                 case MarkerKind.Executioner: return SlotDanger;
                 case MarkerKind.Kidnapper: return SlotWarn;
+                case MarkerKind.Tanner: return SlotCaution;
                 default: return SlotText;
             }
         }
@@ -430,6 +431,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.Breather: return "B";
                 case MarkerKind.Executioner: return "X";
                 case MarkerKind.Kidnapper: return "K";
+                case MarkerKind.Tanner: return "T";
                 default: return "?";
             }
         }
