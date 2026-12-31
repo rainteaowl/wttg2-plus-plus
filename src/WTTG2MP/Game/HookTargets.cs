@@ -311,7 +311,46 @@ namespace WTTG2MP.Game
                 foreach (string m in new[] { "SwitchToNormal", "SwitchToCustom", "ToggleFootSteps" })
                     l.Add(PlusMethod("TannerBehaviour", m, "WTTG2+ P2: guest mirrors Tanner rig swap and footsteps"));
                 l.Add(CheckedEnum(typeof(ENEMY_STATE), "TANNER", Core.State.EnemySet.Tanner, "WTTG2+ P2: Tanner enemy state id"));
-                SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StartAlleywayPatrol", "StageBehindJump");
+                SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StageBehindJump",
+                    "PlayerStateChanged", "MainDoorOpened", "LobbyTriggerEntered", "PlayeredEnteredPackageTrigger",
+                    "MoveIntoAlleyway", "StageDumpsterJump", "StageDoorJump", "CalledDelfalco", "SetKnowsApartment", "CamsClosed");
+                l.Add(PlusHook("DelfalcoBehaviour", "StairCaseDoorOpened", "WTTG2+ P2: guest skip; host Delfalco stairwell trap",
+                    typeof(DelfalcoPatches), "StairDoorPrefix", "StairDoorPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "ComeOutTheElevator", "WTTG2+ P2: guest skip; host Delfalco hallway chase",
+                    typeof(DelfalcoPatches), "ChasePostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "CamsOpened", "WTTG2+ P2: guest skip; host Delfalco camera trap",
+                    typeof(DelfalcoPatches), "CamsOpenedPrefix", "CamsOpenedPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "StartAlleywayPatrol", "WTTG2+ P2: guest skip; host Delfalco alley patrol",
+                    typeof(DelfalcoPatches), "AlleyPatrolPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "AlleywayNoticePlayer", "WTTG2+ P2: guest skip; host Delfalco alley chase",
+                    typeof(DelfalcoPatches), "AlleyNoticePrefix", "AlleyNoticePostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "PlayerRanAway", "WTTG2+ P2: guest skip; host Delfalco alley end",
+                    typeof(DelfalcoPatches), "RanAwayPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerHomePatrol", "WTTG2+ P2: guest skip; host Delfalco home approach",
+                    typeof(DelfalcoPatches), "HomePatrolPrefix", "HomePatrolPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "EnterMainRoom", "WTTG2+ P2: guest skip; host Delfalco home search",
+                    typeof(DelfalcoPatches), "EnterMainRoomPrefix", "EnterMainRoomPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "WalkOut", "WTTG2+ P2: guest skip; host Delfalco home leave",
+                    typeof(DelfalcoPatches), "WalkOutPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "DeSpawn", "WTTG2+ P2: guest skip; host Delfalco despawn",
+                    typeof(DelfalcoPatches), "DeSpawnPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerChaseJump", "WTTG2+ P2: guest skip; host Delfalco chase kill",
+                    typeof(DelfalcoPatches), "ChaseKillPrefix", "ChaseKillPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerBehindJump", "WTTG2+ P2: guest skip; host Delfalco behind kill",
+                    typeof(DelfalcoPatches), "BehindKillPrefix", "BehindKillPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerDoorJump", "WTTG2+ P2: guest skip; host Delfalco door kill",
+                    typeof(DelfalcoPatches), "DoorKillPrefix", "DoorKillPostfix"));
+                foreach (string f in new[] { "myAnimator", "myAho", "alleywayCueAHO", "myFootstepController", "released",
+                    "fireTimeStamp", "fireWindow", "fireWindowActive", "shortFireTimeStamp", "shortFireWindow", "shortFireWindowActive",
+                    "chasingPlayer", "alleywayChase", "patrolStarted", "stagedCamsTrap", "hasAppearedOnCams",
+                    "inApartment", "noticedPlayerAlleyway", "duringChaseKill", "stagedKill", "duringKill" })
+                    l.Add(PlusField("DelfalcoBehaviour", f, "WTTG2+ P2: Delfalco state, figure and audio"));
+                l.Add(PlusMethod("DelfalcoBehaviour", "DevEnemyTimerChange", "WTTG2+ P2: Delfalco timer hurry"));
+                foreach (string f in new[] { "running", "dismissFootsteps" })
+                    l.Add(PlusField("DelfalcoFootstepController", f, "WTTG2+ P2: Delfalco footstep state"));
+                foreach (string f in new[] { "delfalcoChaseLine", "delfalcoChaseJump", "delfalcoChaseJumpB", "delfalcoWhistle", "delfalcoBehindJump", "delfalcoJumpA" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Delfalco audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "DELFALCO", Core.State.EnemySet.Delfalco, "WTTG2+ P2: Delfalco enemy state id"));
                 SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Update", "TriggerMaleNoirKill", "StageBehindJump", "PlayerRotated", "HammerHit", "FinalHit");
                 l.Add(PlusSkipAndPost("FemaleNoirBehavior", "Stage8thFloor", "WTTG2+ P2: guest skip; host Female Noir floor 8 stage",
                     typeof(NewNoirPatches), "Floor8Postfix"));

@@ -192,7 +192,7 @@ namespace WTTG2MP.Core.Tests
             Assert.True(guest.IsActive(ThreatKind.Executioner));
             Assert.Equal(ThreatStep.ExecutionerWhistle, guest.StepOf(ThreatKind.Executioner));
 
-            // Reconcile follows Executioner (even behind another enemy) but leaves untracked P2 enemies (e.g. Delfalco) alone
+            // Reconcile follows Executioner and Delfalco even behind another enemy
             var rec = new ThreatTracker { ReconcileAfter = 2.0 };
             var events = new List<ThreatEvent>();
             uint more = EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.Delfalco);
@@ -200,7 +200,7 @@ namespace WTTG2MP.Core.Tests
             rec.Reconcile(ThreatBoard.EnemyCult, more, 12.1, events);
             Assert.Contains(events, e => e.Kind == ThreatKind.Cult && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
-            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Delfalco);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Delfalco && e.Phase == ThreatPhase.Start);
 
             events.Clear();
             rec.Reconcile(ThreatBoard.EnemyIdle, 0u, 20.0, events);
@@ -273,7 +273,7 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal(ThreatKind.Kidnapper, ThreatText.KillerOf("you have been kidnapped"));
             Assert.Equal("THE HACKER IS DEAD (YOU HAVE BEEN KIDNAPPED)", ThreatText.KillBanner("YOU HAVE BEEN KIDNAPPED"));
 
-            // Reconcile tracks Kidnapper alongside Executioner, while leaving Delfalco untouched
+            // Reconcile tracks Kidnapper and Delfalco alongside Executioner
             var rec = new ThreatTracker { ReconcileAfter = 2.0 };
             var events = new List<ThreatEvent>();
             uint more = EnemySet.Of(EnemySet.Kidnapper) | EnemySet.Of(EnemySet.Delfalco);
@@ -281,7 +281,7 @@ namespace WTTG2MP.Core.Tests
             rec.Reconcile(EnemySet.Executioner, more, 12.1, events);
             Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Kidnapper && e.Phase == ThreatPhase.Start);
-            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Delfalco);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Delfalco && e.Phase == ThreatPhase.Start);
 
             // Step-specific banners
             uint kidOnly = EnemySet.Of(EnemySet.Kidnapper);
@@ -476,6 +476,57 @@ namespace WTTG2MP.Core.Tests
             Assert.Equal("New Noir", MapMarkers.KindName(MarkerKind.NewNoir));
             Assert.Equal("N", Palette.MarkerLetter(MarkerKind.NewNoir));
             Assert.Equal(Palette.MarkerSlot(MarkerKind.NewNoir).Value.RgbaHex(), Palette.Marker(MarkerKind.NewNoir).RgbaHex());
+        }
+
+        [Fact]
+        public void Delfalco_tracker_banners_logs_kill_text_and_map_marker()
+        {
+            Assert.Equal(ThreatKind.Delfalco, ThreatText.KillerOf("YOU WERE CAUGHT"));
+            Assert.Equal(ThreatKind.Delfalco, ThreatText.KillerOf("YOU WERE FOUND"));
+            Assert.Equal("THE HACKER IS DEAD (YOU WERE CAUGHT)", ThreatText.KillBanner("YOU WERE CAUGHT"));
+            Assert.Equal("THE HACKER IS DEAD (YOU WERE FOUND)", ThreatText.KillBanner("YOU WERE FOUND"));
+
+            uint delfOnly = EnemySet.Of(EnemySet.Delfalco);
+            Assert.Equal("Delfalco is here", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, (ThreatTracker)null));
+
+            var tracker = new ThreatTracker();
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoStairwellTrap, null);
+            Assert.Equal("Delfalco is by the elevator", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoChase, null);
+            Assert.Equal("Delfalco is chasing the hacker", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoAlleyPatrol, null);
+            Assert.Equal("Delfalco is in the alley", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoAlleyChase, null);
+            Assert.Equal("Delfalco is chasing in the alley", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoHomeApproach, null);
+            Assert.Equal("Delfalco is walking to the apartment", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoHomeSearch, null);
+            Assert.Equal("Delfalco is searching the apartment", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoHomeLeave, null);
+            Assert.Equal("Delfalco is leaving the apartment", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+            tracker.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoChaseKill, null);
+            Assert.Equal("Delfalco caught the hacker", ThreatBoard.PlusBanner(null, EnemySet.Delfalco, delfOnly, false, tracker));
+
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Delfalco, ThreatPhase.Start, false));
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Delfalco, ThreatPhase.End, false));
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.DelfalcoStairwellTrap, ThreatStep.DelfalcoChase, ThreatStep.DelfalcoCamTrap,
+                ThreatStep.DelfalcoAlleyPatrol, ThreatStep.DelfalcoAlleyChase, ThreatStep.DelfalcoHomeApproach,
+                ThreatStep.DelfalcoHomeSearch, ThreatStep.DelfalcoHomeLeave, ThreatStep.DelfalcoChaseKill,
+                ThreatStep.DelfalcoBehindKill, ThreatStep.DelfalcoDoorKill
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.Delfalco, ThreatPhase.Step, step, null, false));
+            }
+
+            MarkerKind k;
+            Assert.True(MapMarkers.KindOfActor("PlusDelfalco", out k));
+            Assert.Equal(MarkerKind.Delfalco, k);
+            Assert.Equal(ThreatKind.Delfalco, MapMarkers.ThreatOf(MarkerKind.Delfalco));
+            Assert.Equal("Delfalco", MapMarkers.KindName(MarkerKind.Delfalco));
+            Assert.Equal("F", Palette.MarkerLetter(MarkerKind.Delfalco));
+            Assert.Equal(Palette.MarkerSlot(MarkerKind.Delfalco).Value.RgbaHex(), Palette.Marker(MarkerKind.Delfalco).RgbaHex());
         }
 
         [Fact]

@@ -24,7 +24,7 @@ namespace WTTG2MP.Core.State
         public const byte NewNoir = 12;
 
         /// <summary>WTTG2+ enemies with P2 adapters and ThreatEvents (expanded one enemy at a time through P2).</summary>
-        public const uint PlusTracked = (1u << Executioner) | (1u << Kidnapper) | (1u << Tanner) | (1u << BombMaker) | (1u << NewNoir);
+        public const uint PlusTracked = (1u << Executioner) | (1u << Kidnapper) | (1u << Tanner) | (1u << BombMaker) | (1u << NewNoir) | (1u << Delfalco);
 
         public static uint Of(byte state) { return state <= WorldState.MaxEnemyState ? Clean(1u << state) : 0; }
 

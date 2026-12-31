@@ -91,6 +91,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             Register(new TannerAdapter());
             Register(new BombMakerAdapter());
             Register(new NewNoirAdapter());
+            Register(new DelfalcoAdapter());
         }
 
         static void Register(IPlusEnemyAdapter a)

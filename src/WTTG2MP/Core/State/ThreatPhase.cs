@@ -106,6 +106,18 @@ namespace WTTG2MP.Core.State
         NewNoirFemaleJump = 106,
         NewNoirMaleHallway = 107,
         NewNoirMaleJump = 108,
+        // WTTG2+ Delfalco (P2, protocol 1.18)
+        DelfalcoStairwellTrap = 110,
+        DelfalcoChase = 111,
+        DelfalcoCamTrap = 112,
+        DelfalcoAlleyPatrol = 113,
+        DelfalcoAlleyChase = 114,
+        DelfalcoHomeApproach = 115,
+        DelfalcoHomeSearch = 116,
+        DelfalcoHomeLeave = 117,
+        DelfalcoChaseKill = 118,
+        DelfalcoBehindKill = 119,
+        DelfalcoDoorKill = 120,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -323,6 +335,7 @@ namespace WTTG2MP.Core.State
             if (r.Contains("KIDNAPPED")) return ThreatKind.Kidnapper;
             if (r.Contains("STATISTIC")) return ThreatKind.Tanner;
             if (r.Contains("BOMB MAKER")) return ThreatKind.BombMaker;
+            if (r == "YOU WERE CAUGHT" || r == "YOU WERE FOUND") return ThreatKind.Delfalco;
             return ThreatKind.None;
         }
 
@@ -405,6 +418,17 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.NewNoirFemaleJump: return "The new Noir ambushed the hacker from behind";
                 case ThreatStep.NewNoirMaleHallway: return "The male Noir is waiting at the 8th floor door";
                 case ThreatStep.NewNoirMaleJump: return "The male Noir ambushed the hacker";
+                case ThreatStep.DelfalcoStairwellTrap: return "Delfalco is waiting by the elevator";
+                case ThreatStep.DelfalcoChase: return "Delfalco is chasing the hacker down the hallway";
+                case ThreatStep.DelfalcoCamTrap: return "Delfalco appeared on the hallway camera";
+                case ThreatStep.DelfalcoAlleyPatrol: return "Delfalco is patrolling the alley";
+                case ThreatStep.DelfalcoAlleyChase: return "Delfalco spotted the hacker in the alley";
+                case ThreatStep.DelfalcoHomeApproach: return "Delfalco is whistling down the 8th floor hallway";
+                case ThreatStep.DelfalcoHomeSearch: return "Delfalco is searching the apartment";
+                case ThreatStep.DelfalcoHomeLeave: return "Delfalco is leaving the apartment";
+                case ThreatStep.DelfalcoChaseKill: return "Delfalco caught the hacker";
+                case ThreatStep.DelfalcoBehindKill: return "Delfalco ambushed the hacker from behind";
+                case ThreatStep.DelfalcoDoorKill: return "Delfalco ambushed the hacker at the dead drop";
                 default: return null;
             }
         }

@@ -79,6 +79,7 @@ namespace WTTG2MP.Core.State
         Tanner = 9,
         BombMaker = 10,
         NewNoir = 11,
+        Delfalco = 12,
     }
 
     /// <summary>Something on the map: the hacker, a threat or a placed motion sensor.</summary>
@@ -933,6 +934,9 @@ namespace WTTG2MP.Core.State
                 case "PlusNewNoirMale":
                     kind = MarkerKind.NewNoir;
                     return true;
+                case "PlusDelfalco":
+                    kind = MarkerKind.Delfalco;
+                    return true;
                 default:
                     return false;
             }
@@ -953,6 +957,7 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.Tanner: return ThreatKind.Tanner;
                 case MarkerKind.BombMaker: return ThreatKind.BombMaker;
                 case MarkerKind.NewNoir: return ThreatKind.NewNoir;
+                case MarkerKind.Delfalco: return ThreatKind.Delfalco;
                 default: return ThreatKind.None;
             }
         }
@@ -992,6 +997,7 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.Tanner: return "Tanner";
                 case MarkerKind.BombMaker: return "Bomb Maker";
                 case MarkerKind.NewNoir: return "New Noir";
+                case MarkerKind.Delfalco: return "Delfalco";
                 default: return k.ToString();
             }
         }

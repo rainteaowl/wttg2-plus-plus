@@ -229,7 +229,7 @@ namespace WTTG2MP.Core.State
         /// <summary>The same, incorporating P2 step detail for tracked WTTG2+ enemies.</summary>
         public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop,
             ThreatStep executionerStep, ThreatStep kidnapperStep = ThreatStep.None, ThreatStep tannerStep = ThreatStep.None,
-            ThreatStep bombMakerStep = ThreatStep.None, ThreatStep newNoirStep = ThreatStep.None)
+            ThreatStep bombMakerStep = ThreatStep.None, ThreatStep newNoirStep = ThreatStep.None, ThreatStep delfalcoStep = ThreatStep.None)
         {
             if (enemyState == EnemyBreather && !hackerAtDeadDrop) line = "The Breather is after the hacker";
             string plus = EnemySet.PlusBanner(allEnemies, s =>
@@ -239,6 +239,7 @@ namespace WTTG2MP.Core.State
                 if (s == EnemySet.Tanner) return TannerBanner(tannerStep);
                 if (s == EnemySet.BombMaker) return BombMakerBanner(bombMakerStep);
                 if (s == EnemySet.NewNoir) return NewNoirBanner(newNoirStep);
+                if (s == EnemySet.Delfalco) return DelfalcoBanner(delfalcoStep);
                 return null;
             });
             if (plus == null) return line;
@@ -254,7 +255,38 @@ namespace WTTG2MP.Core.State
                 tracker.StepOf(ThreatKind.Kidnapper),
                 tracker.StepOf(ThreatKind.Tanner),
                 tracker.StepOf(ThreatKind.BombMaker),
-                tracker.StepOf(ThreatKind.NewNoir));
+                tracker.StepOf(ThreatKind.NewNoir),
+                tracker.StepOf(ThreatKind.Delfalco));
+        }
+
+        /// <summary>Banner phrase for Delfalco while he holds the enemy state (null falls back to "Delfalco is here").</summary>
+        public static string DelfalcoBanner(ThreatStep step)
+        {
+            switch (step)
+            {
+                case ThreatStep.DelfalcoStairwellTrap:
+                    return "Delfalco is by the elevator";
+                case ThreatStep.DelfalcoChase:
+                    return "Delfalco is chasing the hacker";
+                case ThreatStep.DelfalcoCamTrap:
+                    return "Delfalco is outside the door";
+                case ThreatStep.DelfalcoAlleyPatrol:
+                    return "Delfalco is in the alley";
+                case ThreatStep.DelfalcoAlleyChase:
+                    return "Delfalco is chasing in the alley";
+                case ThreatStep.DelfalcoHomeApproach:
+                    return "Delfalco is walking to the apartment";
+                case ThreatStep.DelfalcoHomeSearch:
+                    return "Delfalco is searching the apartment";
+                case ThreatStep.DelfalcoHomeLeave:
+                    return "Delfalco is leaving the apartment";
+                case ThreatStep.DelfalcoChaseKill:
+                case ThreatStep.DelfalcoBehindKill:
+                case ThreatStep.DelfalcoDoorKill:
+                    return "Delfalco caught the hacker";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Banner phrase for the new Noir pair while they hold the enemy state (null falls back to "The new Noir is here").</summary>
@@ -434,6 +466,8 @@ namespace WTTG2MP.Core.State
                     return phase == ThreatPhase.End ? "The Bomb Maker is gone" : "The Bomb Maker is here";
                 case ThreatKind.NewNoir:
                     return phase == ThreatPhase.End ? "The new Noir is gone" : "The new Noir is here";
+                case ThreatKind.Delfalco:
+                    return phase == ThreatPhase.End ? "Delfalco is gone" : "Delfalco is here";
                 default:
                     return null;
             }

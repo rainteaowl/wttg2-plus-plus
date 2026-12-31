@@ -3421,3 +3421,20 @@ every console, the Assistant, the director's summary and the rival panel read). 
   original Cult, `ThreatGuards.GameOverPrefix` attributes `"KILLED"` to `ThreatKind.NewNoir` when `ENEMY_STATE.NEWNOIR`
   is active without `ENEMY_STATE.CULT`. Guest kill-switch skips `FemaleNoirBehavior.Update` and all visit/kill entry points
   on both behaviours.
+
+### R170. WTTG2+ P2 Delfalco sync (31 Dec 2026)
+- **Adapter & lifecycle (`DelfalcoAdapter`, `DelfalcoPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `Delfalco`, completing all six WTTG2+ `ENEMY_STATE` values; `ThreatStep` adds `110..120`;
+  `MarkerKind.Delfalco` uses letter `F` and `Palette.SlotRec`). Lifecycle reads `Absent` on Casual, `Removed` via
+  `TarotVengeance.Killed`, `Visiting` while active/chasing/patrolling/camera-trapped, `Released` with remaining
+  `shortFireWindow` or `fireWindow`, and `Waiting` before visiting his site.
+- **Pre-spawned figure, footsteps, cues and kill attribution.** `DelfalcoBehaviour.Ins` is pre-spawned by `TheCloud` on
+  both PCs (alongside `CustomElevatorManager`), so `DelfalcoAdapter` binds `PlusDelfalco` directly (pose, body/saw
+  renderers, `helperLight`, Animator bools, and `DelfalcoFootstepController.running` / `dismissFootsteps` via
+  `ActorState.Flags` bits 0-1 so replayed animation footstep events match walk/run/quiet state). Host hooks cover
+  stairwell traps, elevator chase, hallway camera trap, alley patrol and chase, apartment whistle/search/exit, despawn,
+  and chase/behind/door kills; spatial cues replay whistles and chase voice lines on `myAho`/`alleywayCueAHO`, and
+  console-view cues replay jump audio. `ThreatText.KillerOf` maps `"YOU WERE CAUGHT"` and `"YOU WERE FOUND"` to
+  `ThreatKind.Delfalco`. Guest kill-switch skips `Update` and all door, trigger, patrol, chase and kill entry points on
+  `DelfalcoBehaviour` while leaving `Awake` intact so `CustomElevatorManager` and `DelfalcoBehaviour.Ins` exist on the
+  guest.
