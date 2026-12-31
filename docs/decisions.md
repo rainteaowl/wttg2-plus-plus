@@ -3515,6 +3515,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
 - **Bomb Maker bullet and mouth.** WTTG2+ shows them with `SetActive`, the guest puppet only gets `Renderer.enabled`.
   The guest puppet starts every script-free object above a renderer active, with the renderer off, so the host's
   enabled-and-active bit shows them.
+- **Floor 8 Breather puppet.** Its trigger's `Awake` runs on activation even with the behaviour off (an inactive parent
+  would only delay it), so the guest puts the previous `BreatherFloor8Trigger.me` back right after the spawn.
 
 ### R176. WTTG2+ watchdog judges the tracked P2 enemies (31 Dec 2026)
 - **Problem.** `ThreatHold.Backing` turned an unbacked WTTG2+ hold into "WTTG2+ (state)", and the Bomb Maker, New Noir
@@ -3525,5 +3527,6 @@ every console, the Assistant, the director's summary and the rival panel read). 
   is out: the Bomb Maker's own power lock (held by the desk presence and the ambush until they end), New Noir's power-on
   visit flag on `PowerBehaviour` and the female's behind-jump flags, and Delfalco's chase, patrol, trap, alley and kill
   flags. A failed check counts as backed, so an error never releases a hold.
+- This also makes the Executioner, Tanner and Kidnapper adapters' `Backing` count; they already read their managers' state.
 - The watchdog still releases only after a hold stays unbacked for its whole limit, and any backed probe restarts it.
 
