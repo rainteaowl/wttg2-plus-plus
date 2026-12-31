@@ -73,6 +73,12 @@ namespace WTTG2MP.Game.Mirror.Threats
         static bool warnedNoF8Prefab;
         static int guestLastPhoneMode = -1;
         static Vector3 guestBaseLaserScale;
+        /// <summary>Beam length the game's kill extension tweens the laser to (base 50).</summary>
+        const float LaserKillZ = 100f;
+        // Guest-owned copies of the phone screen and call materials: replaced copies are destroyed, so mode changes do not
+        // leak an instance each (renderer.material would clone on every assignment)
+        static Material guestScreenMat, guestScreenSrc, guestCallMat, guestCallSrc;
+        static Renderer guestScreenRen, guestCallRen;
         static bool guestPhoneRinging;
         static float guestRingTimer, guestVibTimer, guestRingAge;
 
@@ -223,6 +229,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             hostBaseLaserZ = 0f;
             guestLastPhoneMode = -1;
             guestBaseLaserScale = Vector3.zero;
+            DropOwnedMaterial(ref guestScreenMat, ref guestScreenSrc, ref guestScreenRen);
+            DropOwnedMaterial(ref guestCallMat, ref guestCallSrc, ref guestCallRen);
             warnedNoF8Prefab = false;
             StopAudio();
             if (guestF8Go != null) UnityEngine.Object.Destroy(guestF8Go);
@@ -513,25 +521,19 @@ namespace WTTG2MP.Game.Mirror.Threats
                     if (callHolder != null) callHolder.SetActive(false);
                     if (clockHolder != null) clockHolder.SetActive(false);
                     if (screenRen != null && callMat != null)
-                    {
-                        screenRen.material = callMat;
-                        screenRen.material.SetColor("_EmissionColor", Color.white);
-                    }
+                        UseOwnedMaterial(screenRen, callMat, ref guestScreenMat, ref guestScreenSrc, ref guestScreenRen).SetColor("_EmissionColor", Color.white);
                     break;
                 case ModeInCall:
                     if (screen != null) screen.SetActive(true);
                     if (callHolder != null) callHolder.SetActive(true);
                     if (clockHolder != null) clockHolder.SetActive(false);
                     if (screenRen != null && idleMat != null)
-                    {
-                        screenRen.material = idleMat;
-                        screenRen.material.SetColor("_EmissionColor", Color.white);
-                    }
+                        UseOwnedMaterial(screenRen, idleMat, ref guestScreenMat, ref guestScreenSrc, ref guestScreenRen).SetColor("_EmissionColor", Color.white);
                     if (callRen != null && inCallMat != null)
                     {
-                        callRen.material = inCallMat;
-                        callRen.material.color = new Color(0f, 0f, 0f, 1f);
-                        callRen.material.SetColor("_EmissionColor", Color.white);
+                        Material m = UseOwnedMaterial(callRen, inCallMat, ref guestCallMat, ref guestCallSrc, ref guestCallRen);
+                        m.color = new Color(0f, 0f, 0f, 1f);
+                        m.SetColor("_EmissionColor", Color.white);
                     }
                     break;
                 case ModeLockedScreen:
@@ -539,10 +541,7 @@ namespace WTTG2MP.Game.Mirror.Threats
                     if (callHolder != null) callHolder.SetActive(false);
                     if (clockHolder != null) clockHolder.SetActive(true);
                     if (screenRen != null && idleMat != null)
-                    {
-                        screenRen.material = idleMat;
-                        screenRen.material.SetColor("_EmissionColor", Color.white);
-                    }
+                        UseOwnedMaterial(screenRen, idleMat, ref guestScreenMat, ref guestScreenSrc, ref guestScreenRen).SetColor("_EmissionColor", Color.white);
                     if (clockRen != null) clockRen.material.SetColor("_FaceColor", Color.white);
                     break;
                 default:
@@ -551,6 +550,34 @@ namespace WTTG2MP.Game.Mirror.Threats
                     if (clockHolder != null) clockHolder.SetActive(false);
                     break;
             }
+        }
+
+        /// <summary>Puts a guest-owned copy of <paramref name="src"/> on <paramref name="r"/>, reusing the current copy when it
+        /// was made from the same source and destroying it otherwise.</summary>
+        static Material UseOwnedMaterial(Renderer r, Material src, ref Material owned, ref Material ownedSrc, ref Renderer ownedRen)
+        {
+            if (owned == null || ownedSrc != src || ownedRen != r)
+            {
+                DropOwnedMaterial(ref owned, ref ownedSrc, ref ownedRen);
+                owned = new Material(src);
+                ownedSrc = src;
+                ownedRen = r;
+            }
+            if (r.sharedMaterial != owned) r.sharedMaterial = owned;
+            return owned;
+        }
+
+        /// <summary>Destroys an owned copy, first putting its source back on a renderer that still shows it.</summary>
+        static void DropOwnedMaterial(ref Material owned, ref Material ownedSrc, ref Renderer ownedRen)
+        {
+            if (owned != null)
+            {
+                if (ownedRen != null && ownedRen.sharedMaterial == owned) ownedRen.sharedMaterial = ownedSrc;
+                UnityEngine.Object.Destroy(owned);
+            }
+            owned = null;
+            ownedSrc = null;
+            ownedRen = null;
         }
 
         static void ApplyGuestLaserFlags(GameObject laser, byte flags)
@@ -562,7 +589,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 bool extended = (flags & 2) != 0;
                 Vector3 want = extended
-                    ? new Vector3(guestBaseLaserScale.x, guestBaseLaserScale.y, guestBaseLaserScale.z * 2f)
+                    ? new Vector3(guestBaseLaserScale.x, guestBaseLaserScale.y, LaserKillZ)
                     : guestBaseLaserScale;
                 if ((laser.transform.localScale - want).sqrMagnitude > 0.0001f)
                     laser.transform.localScale = want;
@@ -583,10 +610,12 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (guestLastPhoneMode == ModeRinging && phoneScreenRenderRef != null)
             {
                 Renderer screenRen = phoneScreenRenderRef(phone);
-                if (screenRen != null && screenRen.material != null)
+                // the owned copy from ApplyGuestPhoneMode; .material would clone it again
+                Material screenMat = screenRen != null ? screenRen.sharedMaterial : null;
+                if (screenMat != null && screenMat == guestScreenMat)
                 {
                     float g = Mathf.PingPong(Time.time, 0.5f) + 0.5f;
-                    screenRen.material.SetColor("_EmissionColor", new Color(g, g, g, 1f));
+                    screenMat.SetColor("_EmissionColor", new Color(g, g, g, 1f));
                 }
             }
             if (!guestPhoneRinging || hostPaused) return;

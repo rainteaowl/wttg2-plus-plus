@@ -231,8 +231,16 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             if (!GameCompat.Plus) return null;
             IPlusEnemyAdapter a = ByKind(kind);
-            if (a != null) return a.PlayCue(phase, step, detail, consoleView);
-            return PhoneLaserMirror.PlayCue(kind, phase, step, consoleView);
+            try
+            {
+                if (a != null) return a.PlayCue(phase, step, detail, consoleView);
+                return PhoneLaserMirror.PlayCue(kind, phase, step, consoleView);
+            }
+            catch (Exception e)
+            {
+                MpLog.Warn("plus enemy " + (a != null ? a.Name : "phone/laser") + " cue " + kind + "/" + step + " failed: " + e.Message);
+                return null;
+            }
         }
 
         /// <summary>

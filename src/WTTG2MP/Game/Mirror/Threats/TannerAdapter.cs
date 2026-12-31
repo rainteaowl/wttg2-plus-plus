@@ -28,8 +28,8 @@ namespace WTTG2MP.Game.Mirror.Threats
 
         static bool bound;
         static Type mgrType, behType, vengeanceType;
-        static FieldInfo mgrInsField, mgrForceField;
-        static AccessTools.FieldRef<object, bool> mgrHuntingRef, mgrActiveRef, mgrPopRef, mgrFireActiveRef;
+        static FieldInfo mgrInsField;
+        static AccessTools.FieldRef<object, bool> mgrHuntingRef, mgrActiveRef, mgrFireActiveRef;
         static AccessTools.FieldRef<object, float> mgrFireStampRef, mgrFireWindowRef;
         static AccessTools.FieldRef<object, AudioFileDefinition> mgrJumpSfxRef, mgrNeedleSfxRef, mgrWindowKnockRef;
         static MethodInfo mgrCallerMethod;
@@ -72,10 +72,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (mgrType != null)
             {
                 mgrInsField = AccessTools.Field(mgrType, "Ins");
-                mgrForceField = AccessTools.Field(mgrType, "ForcefullyReleased");
                 mgrHuntingRef = Ref<bool>(mgrType, "IsHunting");
                 mgrActiveRef = Ref<bool>(mgrType, "IsActive");
-                mgrPopRef = Ref<bool>(mgrType, "tannerPopActivated");
                 mgrFireActiveRef = Ref<bool>(mgrType, "fireWindowActive");
                 mgrFireStampRef = Ref<float>(mgrType, "fireTimeStamp");
                 mgrFireWindowRef = Ref<float>(mgrType, "fireWindow");

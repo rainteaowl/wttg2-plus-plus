@@ -302,7 +302,7 @@ namespace WTTG2MP.Game
                     typeof(TannerPatches), "DeskJumpPostfix"));
                 l.Add(PlusSkipAndPost("TannerBehaviour", "TriggerRushPlayerJump", "WTTG2+ P2: guest skip; host Tanner door jump",
                     typeof(TannerPatches), "DoorJumpPostfix"));
-                foreach (string f in new[] { "Ins", "ForcefullyReleased", "IsHunting", "IsActive", "tannerPopActivated",
+                foreach (string f in new[] { "Ins", "IsHunting", "IsActive",
                     "fireTimeStamp", "fireWindow", "fireWindowActive", "JumpSFX", "NeedleSFX", "WindowKnockSFX" })
                     l.Add(PlusField("TannerManager", f, "WTTG2+ P2: Tanner state and audio"));
                 foreach (string f in new[] { "Ins", "myAC", "syringe", "syringeAC", "voiceHub", "laughSFX", "havingFunSFX",
