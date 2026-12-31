@@ -43,6 +43,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         static MethodInfo vengeanceKilledMethod;
         static FieldInfo sndTheSource, sndNothingHere, sndStep1, sndStep2, sndStep3, sndJump, sndLine, sndPunch;
         static ENEMY_STATE kidEnemyEnum = (ENEMY_STATE)EnemySet.Kidnapper;
+        /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
+        static readonly object[] vengeanceArgs = { kidEnemyEnum };
 
         // Host dynamic bindings & polled transition flags
         ActorDef hostFigDef, hostSoundDef;
@@ -125,7 +127,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             EnsureBound();
             if (vengeanceKilledMethod == null) return false;
-            return (bool)vengeanceKilledMethod.Invoke(null, new object[] { kidEnemyEnum });
+            return (bool)vengeanceKilledMethod.Invoke(null, vengeanceArgs);
         }
 
         internal static bool ConsumeBlackoutWalkSeen()

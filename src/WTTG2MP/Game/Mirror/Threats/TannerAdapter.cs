@@ -44,6 +44,8 @@ namespace WTTG2MP.Game.Mirror.Threats
 
         static MethodInfo vengeanceKilledMethod;
         static ENEMY_STATE tannerEnemyEnum = (ENEMY_STATE)EnemySet.Tanner;
+        /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
+        static readonly object[] vengeanceArgs = { tannerEnemyEnum };
 
         // Host dynamic bindings
         ActorDef hostFigDef, hostSyringeDef;
@@ -117,7 +119,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             EnsureBound();
             if (vengeanceKilledMethod == null) return false;
-            return (bool)vengeanceKilledMethod.Invoke(null, new object[] { tannerEnemyEnum });
+            return (bool)vengeanceKilledMethod.Invoke(null, vengeanceArgs);
         }
 
         static object ManagerInstance()

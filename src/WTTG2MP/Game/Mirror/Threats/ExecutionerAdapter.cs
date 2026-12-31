@@ -38,10 +38,13 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, GameObject> ahoObjRef;
         static MethodInfo exeReleaseMethod, exeTimerChangeMethod, vengeanceKilledMethod;
         static ENEMY_STATE exeEnemyEnum = (ENEMY_STATE)EnemySet.Executioner;
+        /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
+        static readonly object[] vengeanceArgs = { exeEnemyEnum };
 
         // Host dynamic actor slots and cached bindings
         ActorDef hostWalkDef, hostKillDef, hostSoundDef;
         Component boundWalkComp;
+        float nextWalkSearch;
         Animator boundKillAnim;
         GameObject boundAhoGo;
 
@@ -131,7 +134,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             EnsureBound();
             if (vengeanceKilledMethod == null) return false;
-            return (bool)vengeanceKilledMethod.Invoke(null, new object[] { exeEnemyEnum });
+            return (bool)vengeanceKilledMethod.Invoke(null, vengeanceArgs);
         }
 
         static object ManagerInstance()
@@ -283,7 +286,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             bool active = (mgr != null && exeIsActiveRef != null && exeIsActiveRef(mgr)) || GameCompat.HasEnemy(exeEnemyEnum);
 
             // 1. Hallway walker (WalkingEXE): only look up in the scene while Executioner is active and not already bound.
-            if (boundWalkComp == null && active && walkType != null)
+            if (boundWalkComp == null && walkType != null && PlusEnemyRegistry.SearchDue(ref nextWalkSearch, active))
                 boundWalkComp = UnityEngine.Object.FindObjectOfType(walkType) as Component;
             if (boundWalkComp != null)
             {

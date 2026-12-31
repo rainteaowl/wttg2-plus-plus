@@ -72,6 +72,26 @@ namespace WTTG2MP.Game.Mirror.Threats
         static readonly Dictionary<byte, IPlusEnemyAdapter> byState = new Dictionary<byte, IPlusEnemyAdapter>();
         static bool initialized;
 
+        /// <summary>Host: how often an adapter may search the scene for a figure it has not bound yet (m3: FindObjectOfType is slow).</summary>
+        internal const float HostSearchInterval = 0.2f;
+
+        /// <summary>
+        /// Host: whether a scene search for an unbound figure may run now. <paramref name="wanted"/> false (the enemy is not
+        /// visiting) re-arms the gate, so the first frame of a visit still searches at once and only the wait is throttled.
+        /// </summary>
+        internal static bool SearchDue(ref float next, bool wanted)
+        {
+            if (!wanted)
+            {
+                next = 0f;
+                return false;
+            }
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            if (now < next) return false;
+            next = now + HostSearchInterval;
+            return true;
+        }
+
         public static IList<IPlusEnemyAdapter> All
         {
             get
@@ -309,8 +329,10 @@ namespace WTTG2MP.Game.Mirror.Threats
                 wasLive = true;
                 updateErrors = 0;
             }
-            PlusEnemyRegistry.ReadStates(tracker, current);
-            if (!s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
+            // m3: read the adapters only for a ready guest, or for the solo console (it shows Current directly)
+            bool guestReady = s.Host.HasGuest && s.Host.GuestReady && readyInThisWorld;
+            if (guestReady || s.Solo) PlusEnemyRegistry.ReadStates(tracker, current);
+            if (!guestReady) return;
             if (!s.Solo && s.Host.GuestProtoMinor < ProtocolInfo.PlusEnemiesMinor) return;
             bool wasFull = sender.NeedsFull;
             if (sender.Update(current, MpSession.Now, SendDelegate(s.Host)) && wasFull)

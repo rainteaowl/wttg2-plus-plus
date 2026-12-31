@@ -80,7 +80,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                 registry.Scan(true, true);
                 if (registry.Count != before) MpLog.Info("enemy actors after rescan: " + registry.Count);
             }
-            registry.RefreshDynamicHostActors();
+            // m3: the WTTG2+ figure bindings feed only the guest (and the solo console), not a host playing alone
+            if (s.Host.HasGuest) registry.RefreshDynamicHostActors();
             if (!s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
             registry.Read(states);
             IList<ActorState> toSend = states;

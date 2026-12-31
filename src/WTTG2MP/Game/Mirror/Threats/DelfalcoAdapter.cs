@@ -42,6 +42,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         static MethodInfo behReleaseMethod, behCalledMethod, behTimerChangeMethod, vengeanceKilledMethod;
         static FieldInfo sndChaseLine, sndChaseJump, sndChaseJumpB, sndWhistle, sndBehindJump, sndJumpA;
         static ENEMY_STATE delfEnemyEnum = (ENEMY_STATE)EnemySet.Delfalco;
+        /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
+        static readonly object[] vengeanceArgs = { delfEnemyEnum };
 
         ActorDef hostFigDef;
         Component boundHostFig;
@@ -145,7 +147,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             EnsureBound();
             if (vengeanceKilledMethod == null) return false;
-            return (bool)vengeanceKilledMethod.Invoke(null, new object[] { delfEnemyEnum });
+            return (bool)vengeanceKilledMethod.Invoke(null, vengeanceArgs);
         }
 
         static Component BehaviourInstance()

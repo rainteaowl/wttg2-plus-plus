@@ -52,10 +52,13 @@ namespace WTTG2MP.Game.Mirror.Threats
         static FieldInfo sndLaugh, sndTalk, sndExplosion, sndUseless;
         static MethodInfo gunFlashMethod, vengeanceKilledMethod;
         static ENEMY_STATE bmEnemyEnum = (ENEMY_STATE)EnemySet.BombMaker;
+        /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
+        static readonly object[] vengeanceArgs = { bmEnemyEnum };
 
         // Host dynamic actor slots & cached component bindings
         ActorDef hostPresDef, hostPcDef, hostAptDef, hostHallDef;
         Component boundPres, boundPc, boundApt, boundHall;
+        float nextSlotSearch;
 
         // Guest passive puppets and audio hubs
         GameObject guestPresGo, guestPcGo, guestAptGo, guestHallGo;
@@ -155,7 +158,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             EnsureBound();
             if (vengeanceKilledMethod == null) return false;
-            return (bool)vengeanceKilledMethod.Invoke(null, new object[] { bmEnemyEnum });
+            return (bool)vengeanceKilledMethod.Invoke(null, vengeanceArgs);
         }
 
         static object ManagerInstance()
@@ -270,14 +273,16 @@ namespace WTTG2MP.Game.Mirror.Threats
             EnsureBound();
             if (hostPresDef == null) return;
             bool visiting = GameCompat.HasEnemy(bmEnemyEnum);
+            // one throttled search frame for every unbound slot (up to four FindObjectOfType)
+            bool search = PlusEnemyRegistry.SearchDue(ref nextSlotSearch, visiting);
 
-            RefreshDynamicSlot(ref boundPres, hostPresDef, presenceJumpType, visiting, c =>
+            RefreshDynamicSlot(ref boundPres, hostPresDef, presenceJumpType, search, c =>
                 presArmRef != null ? SubsOf(presArmRef(c)) : EmptySubs);
-            RefreshDynamicSlot(ref boundPc, hostPcDef, pcKillType, visiting, c =>
+            RefreshDynamicSlot(ref boundPc, hostPcDef, pcKillType, search, c =>
                 pcNeckRef != null && pcShoulderRef != null ? SubsOf(pcNeckRef(c), pcShoulderRef(c)) : EmptySubs);
-            RefreshDynamicSlot(ref boundApt, hostAptDef, aptJumpType, visiting, c =>
+            RefreshDynamicSlot(ref boundApt, hostAptDef, aptJumpType, search, c =>
                 aptShoulderRef != null ? SubsOf(aptShoulderRef(c)) : EmptySubs);
-            RefreshDynamicSlot(ref boundHall, hostHallDef, hallJumpType, visiting, c =>
+            RefreshDynamicSlot(ref boundHall, hostHallDef, hallJumpType, search, c =>
                 hallElbowRef != null ? SubsOf(hallElbowRef(c)) : EmptySubs);
         }
 
