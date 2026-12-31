@@ -3483,3 +3483,12 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `sulphurWindow` of at least 100 s. Only the locked-keypad branch re-arms the timer with a window that long
   (120-150 s); the other retries are shorter, and the early exits leave both fields alone. The sulphur-taken warning
   still comes first, because the cool-down set after a take can also be long.
+
+### R174. WTTG2+ guest hallway audio stops on a falling sound bit (31 Dec 2026)
+- **Problem.** The Executioner and Kidnapper guest hallway hubs stopped their audio whenever the latest actor flags had
+  bit 0 clear. A cue that arrived before the `ActorsMsg` raising the bit was cut on the same frame, and the Executioner
+  killed its clips on every frame of the night while idle. A normal Kidnapper End also killed the `NothingHere` line
+  that the host queues just before it.
+- **Decision.** Each adapter keeps the last applied bit (cleared in `OnWorldReset`) and stops its audio only when the
+  bit falls from set to clear. The Kidnapper keeps `NothingHere` playing on End and when the bit falls; a kill, a
+  spotted or jump cut, and `StopAudio` still silence it.

@@ -50,6 +50,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         GameObject boundHostAho;
         bool lastCanDoom;
         bool lastLeftHiding;
+        // Guest: last applied sound-active bit (flag bit 0) of the hallway hub; audio stops only when it falls (M3).
+        bool guestSoundOn;
         static bool blackoutWalkSeen;
 
         // Guest bindings & timed footstep playback
@@ -186,6 +188,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             lastCanDoom = false;
             lastLeftHiding = false;
             blackoutWalkSeen = false;
+            guestSoundOn = false;
             StopAudio();
             guestWalkHub = null;
             guestWalkGo = null;
@@ -354,7 +357,11 @@ namespace WTTG2MP.Game.Mirror.Threats
                     Root = guestWalkGo.transform,
                     WriteFlags = f =>
                     {
-                        if ((f & 1) == 0 && guestStepsLeft > 0) StopWalkAudio();
+                        // A cue can arrive before the ActorsMsg that raises the bit: only a fall stops the walk, and it
+                        // keeps the NothingHere leave line, which the host plays as the bit drops.
+                        bool on = (f & 1) != 0;
+                        if (guestSoundOn && !on) StopWalkAudio(false);
+                        guestSoundOn = on;
                     },
                     Depth = 0,
                 });
@@ -394,16 +401,17 @@ namespace WTTG2MP.Game.Mirror.Threats
 
         public void StopAudio()
         {
-            StopWalkAudio();
+            StopWalkAudio(true);
         }
 
-        void StopWalkAudio()
+        /// <param name="killLeaveLine">False on a normal departure, so the NothingHere line queued with it plays out.</param>
+        void StopWalkAudio(bool killLeaveLine)
         {
             guestStepsLeft = 0;
             guestStepTimer = 0f;
             if (guestWalkHub == null) return;
             KillClip(guestWalkHub, sndTheSource);
-            KillClip(guestWalkHub, sndNothingHere);
+            if (killLeaveLine) KillClip(guestWalkHub, sndNothingHere);
             KillClip(guestWalkHub, sndStep1);
             KillClip(guestWalkHub, sndStep2);
             KillClip(guestWalkHub, sndStep3);
@@ -420,12 +428,12 @@ namespace WTTG2MP.Game.Mirror.Threats
             EnsureBound();
             if (phase == ThreatPhase.End)
             {
-                StopWalkAudio();
+                StopWalkAudio(false);
                 return "kidnapper quiet";
             }
             if (phase == ThreatPhase.Kill)
             {
-                StopWalkAudio();
+                StopWalkAudio(true);
                 if (!consoleView || GameManager.AudioSlinger == null) return null;
                 AudioFileDefinition punch = Sound(sndPunch);
                 if (punch == null) return null;
@@ -457,12 +465,12 @@ namespace WTTG2MP.Game.Mirror.Threats
                     return "kidnapper hallway leave";
                 }
                 case ThreatStep.KidnapperSpotted:
-                    StopWalkAudio();
+                    StopWalkAudio(true);
                     return "kidnapper walk cut";
                 case ThreatStep.KidnapperPcJump:
                 case ThreatStep.KidnapperDoorJump:
                 {
-                    StopWalkAudio();
+                    StopWalkAudio(true);
                     Component fig = BehaviourInstance();
                     AudioHubObject figHub = fig != null && behAhoRef != null ? behAhoRef(fig) : null;
                     AudioFileDefinition line = Sound(sndLine);

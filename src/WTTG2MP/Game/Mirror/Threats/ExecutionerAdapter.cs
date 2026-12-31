@@ -49,6 +49,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         GameObject guestWalkGo, guestKillGo, guestSoundGo;
         AudioHubObject guestSoundHub;
         bool guestWalkWide;
+        // Guest: last applied sound-active bit (flag bit 0) of the hallway hub; audio stops only when it falls (M3).
+        bool guestSoundOn;
         bool warnedNoPrefab;
 
         public ThreatKind Kind { get { return ThreatKind.Executioner; } }
@@ -187,6 +189,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             DestroyGo(ref guestSoundGo);
             guestSoundHub = null;
             guestWalkWide = false;
+            guestSoundOn = false;
             warnedNoPrefab = false;
         }
 
@@ -373,7 +376,11 @@ namespace WTTG2MP.Game.Mirror.Threats
                 Root = guestSoundGo.transform,
                 WriteFlags = f =>
                 {
-                    if ((f & 1) == 0) StopSpatialAudio();
+                    // A cue can arrive before the ActorsMsg that raises the bit: stop only when it falls, not every
+                    // frame while it is clear.
+                    bool on = (f & 1) != 0;
+                    if (guestSoundOn && !on) StopSpatialAudio();
+                    guestSoundOn = on;
                 },
                 Depth = 0,
             });
