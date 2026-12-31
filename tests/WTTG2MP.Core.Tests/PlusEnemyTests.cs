@@ -267,6 +267,63 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void Kidnapper_tracker_banners_logs_kill_text_and_map_marker()
+        {
+            Assert.Equal(ThreatKind.Kidnapper, ThreatText.KillerOf("YOU HAVE BEEN KIDNAPPED"));
+            Assert.Equal(ThreatKind.Kidnapper, ThreatText.KillerOf("you have been kidnapped"));
+            Assert.Equal("THE HACKER IS DEAD (YOU HAVE BEEN KIDNAPPED)", ThreatText.KillBanner("YOU HAVE BEEN KIDNAPPED"));
+
+            // Reconcile tracks Kidnapper alongside Executioner, while leaving Tanner untouched
+            var rec = new ThreatTracker { ReconcileAfter = 2.0 };
+            var events = new List<ThreatEvent>();
+            uint more = EnemySet.Of(EnemySet.Kidnapper) | EnemySet.Of(EnemySet.Tanner);
+            rec.Reconcile(EnemySet.Executioner, more, 10.0, events);
+            rec.Reconcile(EnemySet.Executioner, more, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Executioner && e.Phase == ThreatPhase.Start);
+            Assert.Contains(events, e => e.Kind == ThreatKind.Kidnapper && e.Phase == ThreatPhase.Start);
+            Assert.DoesNotContain(events, e => e.Kind == ThreatKind.Tanner);
+
+            // Step-specific banners
+            uint kidOnly = EnemySet.Of(EnemySet.Kidnapper);
+            Assert.Equal("The Kidnapper is here", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.None));
+            Assert.Equal("The Kidnapper cut the power", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.KidnapperBlackout));
+            Assert.Equal("The Kidnapper is walking the hallway", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.KidnapperBlackoutWalk));
+            Assert.Equal("The Kidnapper is leaving the hallway", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.KidnapperBlackoutLeave));
+            Assert.Equal("The Kidnapper is waiting at the door", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.KidnapperSpotted));
+            Assert.Equal("The Kidnapper is behind the hacker", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.KidnapperPcStalk));
+            Assert.Equal("The Kidnapper is at the main door", ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, kidOnly, false, ThreatStep.None, ThreatStep.KidnapperDoorAmbush));
+
+            // Multi-enemy combo: Kidnapper + Executioner + Tanner
+            uint combo = kidOnly | EnemySet.Of(EnemySet.Executioner) | EnemySet.Of(EnemySet.Tanner);
+            Assert.Equal("The Kidnapper is walking the hallway - The Executioner is outside the apartment - Tanner is here",
+                ThreatBoard.PlusBanner(null, EnemySet.Kidnapper, combo, false, ThreatStep.ExecutionerHallWalk, ThreatStep.KidnapperBlackoutWalk));
+
+            // Operator log descriptions
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Kidnapper, ThreatPhase.Start, false));
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.Kidnapper, ThreatPhase.End, false));
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.KidnapperBlackout, ThreatStep.KidnapperBlackoutWalk, ThreatStep.KidnapperBlackoutLeave,
+                ThreatStep.KidnapperSpotted, ThreatStep.KidnapperPcStalk, ThreatStep.KidnapperDoorAmbush,
+                ThreatStep.KidnapperPcJump, ThreatStep.KidnapperDoorJump
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.Kidnapper, ThreatPhase.Step, step, null, false));
+            }
+
+            // Map marker and palette
+            MarkerKind k;
+            Assert.True(MapMarkers.KindOfActor("PlusKidnapper", out k));
+            Assert.Equal(MarkerKind.Kidnapper, k);
+            Assert.False(MapMarkers.KindOfActor("PlusKidnapperSound", out k));
+            Assert.Equal(ThreatKind.Kidnapper, MapMarkers.ThreatOf(MarkerKind.Kidnapper));
+            Assert.Equal("Kidnapper", MapMarkers.KindName(MarkerKind.Kidnapper));
+            Assert.True(MapMarkers.ThreatLive(MarkerKind.Kidnapper, EnemySet.Executioner, EnemySet.Of(EnemySet.Executioner) | kidOnly, false));
+            Assert.Equal("K", Palette.MarkerLetter(MarkerKind.Kidnapper));
+            Assert.Equal(Palette.MarkerSlot(MarkerKind.Kidnapper).Value.RgbaHex(), Palette.Marker(MarkerKind.Kidnapper).RgbaHex());
+        }
+
+        [Fact]
         public void Protocol_version_raised_without_breaking_older_guest_floors()
         {
             Assert.Equal(18, ProtocolInfo.ProtoMinor);

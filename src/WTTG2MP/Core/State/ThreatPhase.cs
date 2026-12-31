@@ -64,6 +64,15 @@ namespace WTTG2MP.Core.State
         ExecutionerAlerted = 55,
         ExecutionerDeskJump = 56,
         ExecutionerPunch = 57,
+        // WTTG2+ Kidnapper (P2, protocol 1.18)
+        KidnapperBlackout = 60,
+        KidnapperBlackoutWalk = 61,
+        KidnapperBlackoutLeave = 62,
+        KidnapperSpotted = 63,
+        KidnapperPcStalk = 64,
+        KidnapperDoorAmbush = 65,
+        KidnapperPcJump = 66,
+        KidnapperDoorJump = 67,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -278,6 +287,7 @@ namespace WTTG2MP.Core.State
                 case "YOU WERE KILLED": return ThreatKind.Breather;
             }
             if (r.Contains("WAITING ROOM")) return ThreatKind.Executioner;
+            if (r.Contains("KIDNAPPED")) return ThreatKind.Kidnapper;
             return ThreatKind.None;
         }
 
@@ -322,6 +332,14 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.ExecutionerAlerted: return "The Executioner heard a sound at the PC";
                 case ThreatStep.ExecutionerDeskJump: return "The Executioner ambushed the hacker at the desk";
                 case ThreatStep.ExecutionerPunch: return "The Executioner struck the hacker";
+                case ThreatStep.KidnapperBlackout: return "The Kidnapper cut the power: the hacker must hide";
+                case ThreatStep.KidnapperBlackoutWalk: return "Heavy footsteps are walking down the 8th floor hallway";
+                case ThreatStep.KidnapperBlackoutLeave: return "The Kidnapper left the 8th floor hallway";
+                case ThreatStep.KidnapperSpotted: return "The Kidnapper heard the hacker leave hiding";
+                case ThreatStep.KidnapperPcStalk: return "The Kidnapper is behind the hacker's desk";
+                case ThreatStep.KidnapperDoorAmbush: return "The Kidnapper is waiting at the main door";
+                case ThreatStep.KidnapperPcJump: return "The Kidnapper grabbed the hacker at the desk";
+                case ThreatStep.KidnapperDoorJump: return "The Kidnapper grabbed the hacker at the main door";
                 default: return null;
             }
         }

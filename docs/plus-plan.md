@@ -205,9 +205,9 @@ unit tests and the hook check on both games.
   Guard mode deliveries and interactions.
 - **Test:** both ride and call the elevator, the keypad agrees on both PCs, the cameras cover the changed rooms.
 
-### P2. The enemies become visible (L, one step per enemy) - in progress: foundation + Executioner built, not yet played (R165)
+### P2. The enemies become visible (L, one step per enemy) - in progress: foundation + Executioner + Kidnapper built, not yet played (R165, R166)
 
-Order, from least to most moving parts: Executioner (built), Kidnapper, Tanner, Bomb Maker, new Noir pair, Delfalco, then phone and laser.
+Order, from least to most moving parts: Executioner (built), Kidnapper (built), Tanner, Bomb Maker, new Noir pair, Delfalco, then phone and laser.
 
 - Per enemy: adapter, figures and sounds, threat text, kill banner, an entry in the operator's log.
 - **Test per enemy:** one survived visit and one death, watched live by the guest.

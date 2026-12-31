@@ -174,6 +174,12 @@ namespace WTTG2MP.Game.Mirror.Threats
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
             }
             active = gm.MirrorWorld && mirror.HasFull;
+            if (active)
+            {
+                MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
+                bool hostPaused = s != null && s.Guest != null && s.Guest.HostPaused;
+                PlusEnemyRegistry.TickGuest(hostPaused);
+            }
         }
 
         /// <summary>After the game's own updates and animation: the actors stand where the host has them.</summary>

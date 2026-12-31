@@ -45,6 +45,9 @@ namespace WTTG2MP.Game.Mirror.Threats
         /// <summary>Guest: creates and registers inert mirror puppets and spatial audio hubs in ActorRegistry.</summary>
         void RegisterGuestActors(List<ActorDef> into);
 
+        /// <summary>Guest: per-frame tick while mirror world is active (e.g. timed spatial footsteps).</summary>
+        void TickGuest(bool hostPaused);
+
         /// <summary>Guest: stops any active audio owned by this adapter (e.g. on disconnect or world reset).</summary>
         void StopAudio();
 
@@ -84,6 +87,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             initialized = true;
             if (!GameCompat.Plus) return;
             Register(new ExecutionerAdapter());
+            Register(new KidnapperAdapter());
         }
 
         static void Register(IPlusEnemyAdapter a)
@@ -162,6 +166,17 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 try { into.Set(adapters[i].ReadState(tracker)); }
                 catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " state read failed: " + e.Message); }
+            }
+        }
+
+        public static void TickGuest(bool hostPaused)
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { adapters[i].TickGuest(hostPaused); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " guest tick failed: " + e.Message); }
             }
         }
 

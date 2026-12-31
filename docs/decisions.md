@@ -3352,3 +3352,20 @@ every console, the Assistant, the director's summary and the rival panel read). 
 - **Building map & Theme palette.** `MarkerKind.Executioner` (`X`, mapped to `Palette.SlotDanger` so `Palette.Slots`
   keeps its 40 original slots unchanged and the marker stays distinct from the elevator's `E`) shows visible Executioner figures on the building map using `WorldState.AllEnemies`,
   and the map legend adds `executioner` only when `GameCompat.Plus` is true.
+
+### R166. WTTG2+ P2 Kidnapper sync (31 Dec 2026)
+- **Adapter & lifecycle (`KidnapperAdapter`, `KidnapperPatches`).** Registered in `PlusEnemyRegistry` alongside
+  Executioner under protocol 1.18 (`EnemySet.PlusTracked` adds `Kidnapper`, `ThreatStep` adds `60..67`, `MarkerKind.Kidnapper`
+  uses letter `K` and `Palette.SlotWarn`). Lifecycle reads `Absent` on Casual or when WTTG2+'s Halloween event is active,
+  `Removed` via `TarotVengeance.Killed`, `Visiting` when `ENEMY_STATE.KIDNAPPER`, `KidnapperTime` or `CanDoom` is active,
+  `Released` with remaining timer from `kidnapperWindow` / `kidnapperTimeStamp`, and `Waiting` before the first key.
+- **Pre-spawned figure and moving hallway footsteps.** Unlike Executioner, `KidnapperManager.Awake` instantiates
+  `KidnapperNewBehaviour.Ins` and `KidnapperManager.Start` creates `theAho`/`myAho` on both PCs, so `KidnapperAdapter`
+  binds `PlusKidnapper` (pose, renderers, `myHelperLight`, animator) and `PlusKidnapperSound` (`theAho` moving from
+  `stairwayVector` to `elevatorVector` during blackout walks) directly without spawning extra prefabs. Host hooks cover
+  power-event arming, lights-check pass/fail (`Jumps_PCJump`, `Jumps_POKI`), unstaging, and PC/door jumps while host
+  polling catches `CanDoom` and `LeftHiding` transitions inside timer callbacks. On the guest, `KidnapperBlackoutWalk`
+  plays `TheSource` and drives 20 timed footsteps at 1 s intervals starting 5 s in (paused while `HostPaused`, cut
+  immediately on `KidnapperSpotted`, `NothingHere`, `End`, `Kill`, `Flags == 0`, or disconnect via `StopAudio`).
+  Guest kill-switch skips `KidnapperNewBehaviour.{AddJump, AddOutsideJump, ExecPCAnimation, ExecOutsideAnimation, PunchPlayer}`
+  and `KidnapperManager.{Update, ReleaseKidnapper, AddKidnapperPowerEvent, ExecutePowerOffEvent, Jumps_PCJump, Jumps_PIKO, Jumps_POKI}`.

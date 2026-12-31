@@ -417,6 +417,8 @@ namespace WTTG2MP.Game.Mirror.Threats
             guestWalkGo.transform.localScale = wide ? new Vector3(3f, 1f, 1f) : Vector3.one;
         }
 
+        public void TickGuest(bool hostPaused) { }
+
         public void StopAudio()
         {
             StopSpatialAudio();

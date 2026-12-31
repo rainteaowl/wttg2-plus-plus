@@ -228,7 +228,11 @@ namespace WTTG2MP.Game.UI
             LegendIcon(UiIcon.Camera, UiTheme.C(Palette.SlotDanger), "no signal", 208f, ly);
             float my = ly + 22f, mx = 0f;
             var legendKinds = new List<MarkerKind> { MarkerKind.Hacker, MarkerKind.Sensor, MarkerKind.Hitman, MarkerKind.Police, MarkerKind.Cult, MarkerKind.DollMaker, MarkerKind.Breather };
-            if (GameCompat.Plus) legendKinds.Add(MarkerKind.Executioner);
+            if (GameCompat.Plus)
+            {
+                legendKinds.Add(MarkerKind.Executioner);
+                legendKinds.Add(MarkerKind.Kidnapper);
+            }
             foreach (MarkerKind k in legendKinds)
             {
                 string name = k == MarkerKind.DollMaker ? "doll maker" : MapMarkers.KindName(k).ToLowerInvariant();

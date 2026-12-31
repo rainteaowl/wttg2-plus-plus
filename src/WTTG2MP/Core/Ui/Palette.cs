@@ -411,6 +411,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.DollMaker: return SlotMarkerDollMaker;
                 case MarkerKind.Breather: return SlotMarkerBreather;
                 case MarkerKind.Executioner: return SlotDanger;
+                case MarkerKind.Kidnapper: return SlotWarn;
                 default: return SlotText;
             }
         }
@@ -428,6 +429,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.DollMaker: return "D";
                 case MarkerKind.Breather: return "B";
                 case MarkerKind.Executioner: return "X";
+                case MarkerKind.Kidnapper: return "K";
                 default: return "?";
             }
         }

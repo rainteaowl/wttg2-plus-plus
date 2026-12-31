@@ -197,7 +197,10 @@ namespace WTTG2MP.Game.Modes.Operator
                 if (HostWorld == null) return null;
                 bool deadDrop = HostAvatar != null && (HostAvatar.Location == Core.Interp.InterpolationBuffer.LocationDeadDrop || HostAvatar.Location == Core.Interp.InterpolationBuffer.LocationDeadDropRoom);
                 string line = ThreatBoard.Banner(HostWorld.EnemyState, hostState, threats.StepOf(ThreatKind.Hitman), threats.StepOf(ThreatKind.DollMaker), HostWorld.PowerOn, deadDrop);
-                return GameCompat.Plus ? ThreatBoard.PlusBanner(line, HostWorld.EnemyState, HostWorld.AllEnemies, deadDrop, threats.StepOf(ThreatKind.Executioner)) : line;
+                return GameCompat.Plus
+                    ? ThreatBoard.PlusBanner(line, HostWorld.EnemyState, HostWorld.AllEnemies, deadDrop,
+                        threats.StepOf(ThreatKind.Executioner), threats.StepOf(ThreatKind.Kidnapper))
+                    : line;
             }
         }
         public string ClockText { get { return HostWorld != null && HostWorld.HasClock ? WorldState.ClockText(HostWorld.Hour, HostWorld.Minute) : "--:--"; } }

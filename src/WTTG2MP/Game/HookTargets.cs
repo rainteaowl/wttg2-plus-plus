@@ -177,7 +177,33 @@ namespace WTTG2MP.Game
             if (GameCompat.Plus)
             {
                 SkipPlus(l, "BombMakerManager", "no Bomb Maker of its own", "Update", "ReleaseTheBombMaker", "ReleaseTheBombMakerInstantly");
-                SkipPlus(l, "KidnapperManager", "no Kidnapper of its own", "Update", "ReleaseKidnapper", "AddKidnapperPowerEvent", "ExecutePowerOffEvent");
+                SkipPlus(l, "KidnapperManager", "no Kidnapper of its own", "Update", "ReleaseKidnapper", "ExecutePowerOffEvent", "Jumps_PIKO");
+                l.Add(PlusSkipAndPost("KidnapperManager", "AddKidnapperPowerEvent", "WTTG2+ P2: guest skip; host Kidnapper blackout start",
+                    typeof(KidnapperPatches), "PowerEventPostfix"));
+                l.Add(PlusHook("KidnapperManager", "KidnapperPass", "WTTG2+ P2: host Kidnapper lights check pass",
+                    typeof(KidnapperPatches), null, "PassPostfix"));
+                l.Add(PlusSkipAndPost("KidnapperManager", "Jumps_PCJump", "WTTG2+ P2: guest skip; host Kidnapper PC stalk",
+                    typeof(KidnapperPatches), "PcStalkPostfix"));
+                l.Add(PlusSkipAndPost("KidnapperManager", "Jumps_POKI", "WTTG2+ P2: guest skip; host Kidnapper door ambush",
+                    typeof(KidnapperPatches), "DoorAmbushPostfix"));
+                SkipPlus(l, "KidnapperNewBehaviour", "no Kidnapper kill of its own", "AddJump", "AddOutsideJump", "PunchPlayer");
+                l.Add(PlusSkipAndPost("KidnapperNewBehaviour", "ExecPCAnimation", "WTTG2+ P2: guest skip; host Kidnapper PC jump",
+                    typeof(KidnapperPatches), "PcJumpPostfix"));
+                l.Add(PlusSkipAndPost("KidnapperNewBehaviour", "ExecOutsideAnimation", "WTTG2+ P2: guest skip; host Kidnapper door jump",
+                    typeof(KidnapperPatches), "DoorJumpPostfix"));
+                l.Add(PlusHook("KidnapperNewBehaviour", "UnstageInsideJumpscare", "WTTG2+ P2: host Kidnapper blackout end",
+                    typeof(KidnapperPatches), null, "UnstagePostfix"));
+                l.Add(Property(typeof(EnemyManager), "KidnapperManager", "WTTG2+ P2: Kidnapper manager singleton"));
+                foreach (string f in new[] { "kidnapperReleased", "kidnapperTimerActive", "kidnapperTimeStamp", "kidnapperWindow",
+                    "theAho", "myAho", "KidnapperTime", "CanDoom", "LeftHiding", "stairwayVector" })
+                    l.Add(PlusField("KidnapperManager", f, "WTTG2+ P2: Kidnapper state and moving audio hub"));
+                l.Add(PlusMethod("KidnapperManager", "DevEnemyTimerChange", "WTTG2+ P2: Kidnapper timer hurry"));
+                foreach (string f in new[] { "Ins", "myAnimator", "myAHO" })
+                    l.Add(PlusField("KidnapperNewBehaviour", f, "WTTG2+ P2: Kidnapper figure and voice hub"));
+                foreach (string f in new[] { "TheSource", "NothingHere", "KidnapperFootstep1", "KidnapperFootstep2", "KidnapperFootstep3",
+                    "kidnapperjump", "kidnapperline", "punch" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Kidnapper audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "KIDNAPPER", Core.State.EnemySet.Kidnapper, "WTTG2+ P2: Kidnapper enemy state id"));
                 SkipPlus(l, "EXEManager", "no Executioner of its own", "Update", "ReleaseExecutor", "StagePatrol");
                 l.Add(PlusSkipAndPost("EXEManager", "Spawn", "WTTG2+ P2: guest skip; host Executioner patrol start",
                     typeof(ExecutionerPatches), "SpawnPostfix"));

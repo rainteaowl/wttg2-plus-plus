@@ -223,16 +223,46 @@ namespace WTTG2MP.Core.State
         /// </summary>
         public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop)
         {
-            return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop, ThreatStep.None);
+            return PlusBanner(line, enemyState, allEnemies, hackerAtDeadDrop, ThreatStep.None, ThreatStep.None);
         }
 
         /// <summary>The same, incorporating P2 step detail for tracked WTTG2+ enemies.</summary>
-        public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop, ThreatStep executionerStep)
+        public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop,
+            ThreatStep executionerStep, ThreatStep kidnapperStep = ThreatStep.None)
         {
             if (enemyState == EnemyBreather && !hackerAtDeadDrop) line = "The Breather is after the hacker";
-            string plus = EnemySet.PlusBanner(allEnemies, s => s == EnemySet.Executioner ? ExecutionerBanner(executionerStep) : null);
+            string plus = EnemySet.PlusBanner(allEnemies, s =>
+            {
+                if (s == EnemySet.Executioner) return ExecutionerBanner(executionerStep);
+                if (s == EnemySet.Kidnapper) return KidnapperBanner(kidnapperStep);
+                return null;
+            });
             if (plus == null) return line;
             return line == null ? plus : line + " - " + plus;
+        }
+
+        /// <summary>Banner phrase for the Kidnapper while he holds the enemy state (null falls back to "The Kidnapper is here").</summary>
+        public static string KidnapperBanner(ThreatStep step)
+        {
+            switch (step)
+            {
+                case ThreatStep.KidnapperBlackout:
+                    return "The Kidnapper cut the power";
+                case ThreatStep.KidnapperBlackoutWalk:
+                    return "The Kidnapper is walking the hallway";
+                case ThreatStep.KidnapperBlackoutLeave:
+                    return "The Kidnapper is leaving the hallway";
+                case ThreatStep.KidnapperSpotted:
+                    return "The Kidnapper is waiting at the door";
+                case ThreatStep.KidnapperPcStalk:
+                case ThreatStep.KidnapperPcJump:
+                    return "The Kidnapper is behind the hacker";
+                case ThreatStep.KidnapperDoorAmbush:
+                case ThreatStep.KidnapperDoorJump:
+                    return "The Kidnapper is at the main door";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Banner phrase for the Executioner while he holds the enemy state (null falls back to "The Executioner is here").</summary>
@@ -306,6 +336,8 @@ namespace WTTG2MP.Core.State
                     return phase == ThreatPhase.End ? "Police scanner: quiet" : "Police scanner: units dispatched";
                 case ThreatKind.Executioner:
                     return phase == ThreatPhase.End ? "The Executioner is gone" : "The Executioner is in the 8th floor hallway";
+                case ThreatKind.Kidnapper:
+                    return phase == ThreatPhase.End ? "The Kidnapper is gone" : "The Kidnapper is here";
                 default:
                     return null;
             }

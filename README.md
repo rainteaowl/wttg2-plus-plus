@@ -18,7 +18,7 @@ multiplayer. Night Shift is the foundation, not the goal: expect this project to
 | Assistant window, optional cheats | Night Shift 0.15.2 | Working, beta |
 | Fixes and additions of this fork | WTTG2++ | Working, beta |
 | Running on top of WTTG2+ 1.615 | WTTG2++ | In progress: starts and plays in the solo test, not yet tried with two players |
-| Sharing WTTG2+'s new killers, items and difficulty levels between the players | WTTG2++ | In progress ([plan](docs/plus-plan.md)): P1 (building and items) and P2 step 1 (enemy sync foundation + Executioner) are built, not yet tried with two players; remaining killers and console still planned |
+| Sharing WTTG2+'s new killers, items and difficulty levels between the players | WTTG2++ | In progress ([plan](docs/plus-plan.md)): P1 (building and items) and P2 steps 1-2 (enemy sync foundation, Executioner and Kidnapper) are built, not yet tried with two players; remaining killers and console still planned |
 
 **Already different from Night Shift 0.15.2:**
 

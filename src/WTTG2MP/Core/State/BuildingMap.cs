@@ -75,6 +75,7 @@ namespace WTTG2MP.Core.State
         DollMaker = 5,
         Breather = 6,
         Executioner = 7,
+        Kidnapper = 8,
     }
 
     /// <summary>Something on the map: the hacker, a threat or a placed motion sensor.</summary>
@@ -913,6 +914,9 @@ namespace WTTG2MP.Core.State
                 case "PlusExeKill":
                     kind = MarkerKind.Executioner;
                     return true;
+                case "PlusKidnapper":
+                    kind = MarkerKind.Kidnapper;
+                    return true;
                 default:
                     return false;
             }
@@ -929,6 +933,7 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.DollMaker: return ThreatKind.DollMaker;
                 case MarkerKind.Breather: return ThreatKind.Breather;
                 case MarkerKind.Executioner: return ThreatKind.Executioner;
+                case MarkerKind.Kidnapper: return ThreatKind.Kidnapper;
                 default: return ThreatKind.None;
             }
         }
@@ -964,6 +969,7 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.DollMaker: return "Doll maker";
                 case MarkerKind.Breather: return "Breather";
                 case MarkerKind.Executioner: return "Executioner";
+                case MarkerKind.Kidnapper: return "Kidnapper";
                 default: return k.ToString();
             }
         }
