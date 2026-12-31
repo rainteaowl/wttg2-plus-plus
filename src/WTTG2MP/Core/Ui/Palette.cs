@@ -414,6 +414,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.Kidnapper: return SlotWarn;
                 case MarkerKind.Tanner: return SlotCaution;
                 case MarkerKind.BombMaker: return SlotAccent;
+                case MarkerKind.NewNoir: return SlotOsd;
                 default: return SlotText;
             }
         }
@@ -434,6 +435,7 @@ namespace WTTG2MP.Core.Ui
                 case MarkerKind.Kidnapper: return "K";
                 case MarkerKind.Tanner: return "T";
                 case MarkerKind.BombMaker: return "M";
+                case MarkerKind.NewNoir: return "N";
                 default: return "?";
             }
         }

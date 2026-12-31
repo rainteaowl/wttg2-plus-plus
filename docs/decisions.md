@@ -3405,3 +3405,19 @@ every console, the Assistant, the director's summary and the rival panel read). 
   `IPlusEnemyAdapter.PlayCue` now forward `ThreatEventMsg.Detail` so explosion hub 1 vs 2 matches the host. Guest
   kill-switch skips all scheduling, presence, sulphur and kill entry points on `BombMakerManager`,
   `BombMakerDeskPresence`, `BombMakerDeskJumper`, and `BombMakerBehaviour`.
+
+### R169. WTTG2+ P2 New Noir pair sync (31 Dec 2026)
+- **Adapter & lifecycle (`NewNoirAdapter`, `NewNoirPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `NewNoir`, `ThreatStep` adds `100..108`, `MarkerKind.NewNoir` uses letter `N` and
+  `Palette.SlotOsd`). Lifecycle reads `Absent` on Casual, `Visiting` when `ENEMY_STATE.NEWNOIR` is held, and
+  `Waiting` otherwise (the pair has no countdown timer and no `TarotVengeance` entry).
+- **Pre-spawned pair, hammer toggle, voice commands and kill attribution.** Both `FemaleNoirBehavior.Ins` and
+  `MaleNoirBehavior.Ins` are pre-spawned by `TheCloud` on both PCs, so `NewNoirAdapter` binds `PlusNewNoirFemale`
+  (carrying `hammer.activeSelf` in `ActorState.Flags` bit 0) and `PlusNewNoirMale` directly. Host hooks cover alley and
+  floor-8 spawns, minigame start (`BeginMinigame`), head tilt, too-close/behind jumps, and Male Noir's door ambush and
+  kills, while host polling detects `dontMove` start and clean survival end inside `PlayerRotated`'s timer callbacks.
+  Spatial voice cues (`ComeCloser`, `DontMove`, `NotThatClose`, `Boo`) play on `FemaleNoirBehavior.myAho`; console-view
+  scares play `JumpHit4` and `MaleNoirJump`. Because both Noirs call `UIManager.TriggerGameOver("KILLED")` like the
+  original Cult, `ThreatGuards.GameOverPrefix` attributes `"KILLED"` to `ThreatKind.NewNoir` when `ENEMY_STATE.NEWNOIR`
+  is active without `ENEMY_STATE.CULT`. Guest kill-switch skips `FemaleNoirBehavior.Update` and all visit/kill entry points
+  on both behaviours.

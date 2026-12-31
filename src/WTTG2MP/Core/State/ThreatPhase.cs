@@ -96,6 +96,16 @@ namespace WTTG2MP.Core.State
         BombMakerLaugh = 88,
         BombMakerExplosion = 89,
         BombMakerGunshot = 90,
+        // WTTG2+ New Noir pair (P2, protocol 1.18)
+        NewNoirAlley = 100,
+        NewNoirFloor8 = 101,
+        NewNoirComeCloser = 102,
+        NewNoirHeadTilt = 103,
+        NewNoirDontMove = 104,
+        NewNoirTooClose = 105,
+        NewNoirFemaleJump = 106,
+        NewNoirMaleHallway = 107,
+        NewNoirMaleJump = 108,
     }
 
     /// <summary>One running threat as the host knows it.</summary>
@@ -386,6 +396,15 @@ namespace WTTG2MP.Core.State
                 case ThreatStep.BombMakerLaugh: return "A laugh echoed in the apartment";
                 case ThreatStep.BombMakerExplosion: return "A distant explosion shook the building";
                 case ThreatStep.BombMakerGunshot: return "A gunshot rang out";
+                case ThreatStep.NewNoirAlley: return "The new Noir is waiting in the alley";
+                case ThreatStep.NewNoirFloor8: return "The new Noir is waiting on the 8th floor";
+                case ThreatStep.NewNoirComeCloser: return "The new Noir told the hacker to come closer";
+                case ThreatStep.NewNoirHeadTilt: return "The new Noir tilted her head";
+                case ThreatStep.NewNoirDontMove: return "The new Noir told the hacker not to move";
+                case ThreatStep.NewNoirTooClose: return "The hacker stepped too close to the new Noir";
+                case ThreatStep.NewNoirFemaleJump: return "The new Noir ambushed the hacker from behind";
+                case ThreatStep.NewNoirMaleHallway: return "The male Noir is waiting at the 8th floor door";
+                case ThreatStep.NewNoirMaleJump: return "The male Noir ambushed the hacker";
                 default: return null;
             }
         }

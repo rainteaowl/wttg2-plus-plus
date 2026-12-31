@@ -149,6 +149,10 @@ namespace WTTG2MP.Game.Smoke
                 && plugin.ActorsGuest.Registry.Get(Mirror.Threats.BombMakerAdapter.ActorAptKillId) != null
                 && plugin.ActorsGuest.Registry.Get(Mirror.Threats.BombMakerAdapter.ActorHallKillId) != null;
             report.Add("bomb_maker_mirror_actors_registered", bmActorsOk, null);
+            bool noirActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.NewNoirAdapter.ActorFemaleId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.NewNoirAdapter.ActorMaleId) != null;
+            report.Add("new_noir_mirror_actors_registered", noirActorsOk, null);
             bool enemyStatesOk = false;
             IEnumerator esw = Wait(() => plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null, 15f, r => enemyStatesOk = r);
             while (esw.MoveNext()) yield return null;

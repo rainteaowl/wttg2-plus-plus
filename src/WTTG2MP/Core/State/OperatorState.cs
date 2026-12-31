@@ -229,7 +229,7 @@ namespace WTTG2MP.Core.State
         /// <summary>The same, incorporating P2 step detail for tracked WTTG2+ enemies.</summary>
         public static string PlusBanner(string line, byte enemyState, uint allEnemies, bool hackerAtDeadDrop,
             ThreatStep executionerStep, ThreatStep kidnapperStep = ThreatStep.None, ThreatStep tannerStep = ThreatStep.None,
-            ThreatStep bombMakerStep = ThreatStep.None)
+            ThreatStep bombMakerStep = ThreatStep.None, ThreatStep newNoirStep = ThreatStep.None)
         {
             if (enemyState == EnemyBreather && !hackerAtDeadDrop) line = "The Breather is after the hacker";
             string plus = EnemySet.PlusBanner(allEnemies, s =>
@@ -238,6 +238,7 @@ namespace WTTG2MP.Core.State
                 if (s == EnemySet.Kidnapper) return KidnapperBanner(kidnapperStep);
                 if (s == EnemySet.Tanner) return TannerBanner(tannerStep);
                 if (s == EnemySet.BombMaker) return BombMakerBanner(bombMakerStep);
+                if (s == EnemySet.NewNoir) return NewNoirBanner(newNoirStep);
                 return null;
             });
             if (plus == null) return line;
@@ -252,7 +253,34 @@ namespace WTTG2MP.Core.State
                 tracker.StepOf(ThreatKind.Executioner),
                 tracker.StepOf(ThreatKind.Kidnapper),
                 tracker.StepOf(ThreatKind.Tanner),
-                tracker.StepOf(ThreatKind.BombMaker));
+                tracker.StepOf(ThreatKind.BombMaker),
+                tracker.StepOf(ThreatKind.NewNoir));
+        }
+
+        /// <summary>Banner phrase for the new Noir pair while they hold the enemy state (null falls back to "The new Noir is here").</summary>
+        public static string NewNoirBanner(ThreatStep step)
+        {
+            switch (step)
+            {
+                case ThreatStep.NewNoirAlley:
+                    return "The new Noir is in the alley";
+                case ThreatStep.NewNoirFloor8:
+                    return "The new Noir is on the 8th floor";
+                case ThreatStep.NewNoirComeCloser:
+                case ThreatStep.NewNoirHeadTilt:
+                    return "The new Noir is playing her game";
+                case ThreatStep.NewNoirDontMove:
+                    return "The new Noir: do not move";
+                case ThreatStep.NewNoirTooClose:
+                case ThreatStep.NewNoirFemaleJump:
+                    return "The new Noir is attacking";
+                case ThreatStep.NewNoirMaleHallway:
+                    return "The male Noir is at the 8th floor door";
+                case ThreatStep.NewNoirMaleJump:
+                    return "The male Noir is attacking";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Banner phrase for the Bomb Maker while he holds the enemy state (null falls back to "The Bomb Maker is here").</summary>
@@ -404,6 +432,8 @@ namespace WTTG2MP.Core.State
                     return phase == ThreatPhase.End ? "Tanner is gone" : "Tanner is here";
                 case ThreatKind.BombMaker:
                     return phase == ThreatPhase.End ? "The Bomb Maker is gone" : "The Bomb Maker is here";
+                case ThreatKind.NewNoir:
+                    return phase == ThreatPhase.End ? "The new Noir is gone" : "The new Noir is here";
                 default:
                     return null;
             }

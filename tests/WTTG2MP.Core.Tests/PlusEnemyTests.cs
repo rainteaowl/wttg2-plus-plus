@@ -430,6 +430,55 @@ namespace WTTG2MP.Core.Tests
         }
 
         [Fact]
+        public void New_noir_tracker_banners_logs_and_map_marker()
+        {
+            var rec = new ThreatTracker { ReconcileAfter = 2.0 };
+            var events = new List<ThreatEvent>();
+            rec.Reconcile(EnemySet.NewNoir, 0u, 10.0, events);
+            rec.Reconcile(EnemySet.NewNoir, 0u, 12.1, events);
+            Assert.Contains(events, e => e.Kind == ThreatKind.NewNoir && e.Phase == ThreatPhase.Start);
+
+            uint noirOnly = EnemySet.Of(EnemySet.NewNoir);
+            Assert.Equal("The new Noir is here", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, (ThreatTracker)null));
+            var tracker = new ThreatTracker();
+            tracker.Apply(ThreatKind.NewNoir, ThreatPhase.Step, ThreatStep.NewNoirAlley, null);
+            Assert.Equal("The new Noir is in the alley", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, tracker));
+            tracker.Apply(ThreatKind.NewNoir, ThreatPhase.Step, ThreatStep.NewNoirFloor8, null);
+            Assert.Equal("The new Noir is on the 8th floor", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, tracker));
+            tracker.Apply(ThreatKind.NewNoir, ThreatPhase.Step, ThreatStep.NewNoirComeCloser, null);
+            Assert.Equal("The new Noir is playing her game", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, tracker));
+            tracker.Apply(ThreatKind.NewNoir, ThreatPhase.Step, ThreatStep.NewNoirDontMove, null);
+            Assert.Equal("The new Noir: do not move", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, tracker));
+            tracker.Apply(ThreatKind.NewNoir, ThreatPhase.Step, ThreatStep.NewNoirMaleHallway, null);
+            Assert.Equal("The male Noir is at the 8th floor door", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, tracker));
+            tracker.Apply(ThreatKind.NewNoir, ThreatPhase.Step, ThreatStep.NewNoirMaleJump, null);
+            Assert.Equal("The male Noir is attacking", ThreatBoard.PlusBanner(null, EnemySet.NewNoir, noirOnly, false, tracker));
+
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.NewNoir, ThreatPhase.Start, false));
+            Assert.NotNull(ThreatBoard.Describe(ThreatKind.NewNoir, ThreatPhase.End, false));
+            foreach (ThreatStep step in new[]
+            {
+                ThreatStep.NewNoirAlley, ThreatStep.NewNoirFloor8, ThreatStep.NewNoirComeCloser, ThreatStep.NewNoirHeadTilt,
+                ThreatStep.NewNoirDontMove, ThreatStep.NewNoirTooClose, ThreatStep.NewNoirFemaleJump,
+                ThreatStep.NewNoirMaleHallway, ThreatStep.NewNoirMaleJump
+            })
+            {
+                Assert.NotNull(ThreatBoard.Describe(ThreatKind.NewNoir, ThreatPhase.Step, step, null, false));
+            }
+
+            foreach (string id in new[] { "PlusNewNoirFemale", "PlusNewNoirMale" })
+            {
+                MarkerKind k;
+                Assert.True(MapMarkers.KindOfActor(id, out k), id);
+                Assert.Equal(MarkerKind.NewNoir, k);
+            }
+            Assert.Equal(ThreatKind.NewNoir, MapMarkers.ThreatOf(MarkerKind.NewNoir));
+            Assert.Equal("New Noir", MapMarkers.KindName(MarkerKind.NewNoir));
+            Assert.Equal("N", Palette.MarkerLetter(MarkerKind.NewNoir));
+            Assert.Equal(Palette.MarkerSlot(MarkerKind.NewNoir).Value.RgbaHex(), Palette.Marker(MarkerKind.NewNoir).RgbaHex());
+        }
+
+        [Fact]
         public void Protocol_version_raised_without_breaking_older_guest_floors()
         {
             Assert.Equal(18, ProtocolInfo.ProtoMinor);

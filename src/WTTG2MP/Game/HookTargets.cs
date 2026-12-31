@@ -312,8 +312,35 @@ namespace WTTG2MP.Game
                     l.Add(PlusMethod("TannerBehaviour", m, "WTTG2+ P2: guest mirrors Tanner rig swap and footsteps"));
                 l.Add(CheckedEnum(typeof(ENEMY_STATE), "TANNER", Core.State.EnemySet.Tanner, "WTTG2+ P2: Tanner enemy state id"));
                 SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StartAlleywayPatrol", "StageBehindJump");
-                SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Stage8thFloor", "Spawn8thFloor", "SpawnOnAlleywayEntry", "StageBehindJump");
-                SkipPlus(l, "MaleNoirBehavior", "no new Noir of its own", "StageBehindJump", "Stage8thFloorHallwayJump");
+                SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Update", "TriggerMaleNoirKill", "StageBehindJump", "PlayerRotated", "HammerHit", "FinalHit");
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "Stage8thFloor", "WTTG2+ P2: guest skip; host Female Noir floor 8 stage",
+                    typeof(NewNoirPatches), "Floor8Postfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "Spawn8thFloor", "WTTG2+ P2: guest skip; host Female Noir floor 8 spawn",
+                    typeof(NewNoirPatches), "Floor8Postfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "SpawnOnAlleywayEntry", "WTTG2+ P2: guest skip; host Female Noir alley spawn",
+                    typeof(NewNoirPatches), "AlleySpawnPostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "BeginMinigame", "WTTG2+ P2: guest skip; host Female Noir come closer",
+                    typeof(NewNoirPatches), "ComeCloserPostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "TriggerHeadTilt", "WTTG2+ P2: guest skip; host Female Noir head tilt",
+                    typeof(NewNoirPatches), "HeadTiltPostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "TriggerTooCloseKill", "WTTG2+ P2: guest skip; host Female Noir too close kill",
+                    typeof(NewNoirPatches), "TooClosePostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "TriggerBehindJump", "WTTG2+ P2: guest skip; host Female Noir behind jump",
+                    typeof(NewNoirPatches), "FemaleJumpPostfix"));
+                SkipPlus(l, "MaleNoirBehavior", "no new Noir of its own", "StageBehindJump", "TriggerPunch", "TriggerKick");
+                l.Add(PlusSkipAndPost("MaleNoirBehavior", "Stage8thFloorHallwayJump", "WTTG2+ P2: guest skip; host Male Noir floor 8 door ambush",
+                    typeof(NewNoirPatches), "MaleHallwayPostfix"));
+                l.Add(PlusSkipAndPost("MaleNoirBehavior", "TriggerBehindJump", "WTTG2+ P2: guest skip; host Male Noir behind jump",
+                    typeof(NewNoirPatches), "MaleJumpPostfix"));
+                l.Add(PlusSkipAndPost("MaleNoirBehavior", "Trigger8thFloorHallwayJump", "WTTG2+ P2: guest skip; host Male Noir hallway jump",
+                    typeof(NewNoirPatches), "MaleJumpPostfix"));
+                foreach (string f in new[] { "Ins", "animator", "hammer", "dontMove", "myAho" })
+                    l.Add(PlusField("FemaleNoirBehavior", f, "WTTG2+ P2: Female Noir figure, hammer, state and audio"));
+                foreach (string f in new[] { "Ins", "animator" })
+                    l.Add(PlusField("MaleNoirBehavior", f, "WTTG2+ P2: Male Noir figure and animator"));
+                foreach (string f in new[] { "ComeCloser", "NotThatClose", "DontMove", "Boo", "MaleNoirJump" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: New Noir audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "NEWNOIR", Core.State.EnemySet.NewNoir, "WTTG2+ P2: New Noir enemy state id"));
                 SkipPlus(l, "HitManManager", "no hitman of WTTG2+'s new ways in", "HitmanEventDone", "StageLucasHolmes");
                 SkipPlus(l, "DollMakerManager", "no forced marker", "ForceMarker");
                 SkipPlus(l, "PhoneManager", "no phone calls of its own", "Update", "threatsActivated");

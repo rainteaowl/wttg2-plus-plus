@@ -179,11 +179,11 @@ namespace WTTG2MP.Core.Protocol
         /// of Welcome so a 1.17 guard can gate the new requests on a 1.17+ host; new guard requests (ElevatorCall/Ride,
         /// KeypadLock, RouterToggle/Restart, VpnTake/Place/Return). Only Guard mode on WTTG2+ requires 1.17; HostBuildingSync
         /// only sends BuildingState (0x2C) to guests with GuestProtoMinor >= BuildingMinor (1.17+, R163);
-        /// 18 = WTTG2+ enemy sync foundation, Executioner, Kidnapper, Tanner and Bomb Maker (P2, R165-R168): EnemyStates (0x2D)
-        /// carries enemy lifecycle phases and timers; ThreatKind adds WTTG2+ enemies (6..11) and ThreatStep adds Executioner
-        /// (50..57), Kidnapper (60..67), Tanner (70..79) and Bomb Maker (80..90); WTTG2+ enemy figures and moving hallway sound
-        /// hubs travel via Actors (0x29). Pre-1.18 guests remain compatible: Host only sends EnemyStates, plus ThreatEvents
-        /// (non-Kill) and plus dynamic actors to guests with GuestProtoMinor >= PlusEnemiesMinor.
+        /// 18 = WTTG2+ enemy sync foundation, Executioner, Kidnapper, Tanner, Bomb Maker and New Noir (P2, R165-R169):
+        /// EnemyStates (0x2D) carries enemy lifecycle phases and timers; ThreatKind adds WTTG2+ enemies (6..11) and ThreatStep
+        /// adds Executioner (50..57), Kidnapper (60..67), Tanner (70..79), Bomb Maker (80..90) and New Noir (100..108); WTTG2+
+        /// enemy figures and moving hallway sound hubs travel via Actors (0x29). Pre-1.18 guests remain compatible: Host only
+        /// sends EnemyStates, plus ThreatEvents (non-Kill) and plus dynamic actors to guests with GuestProtoMinor >= PlusEnemiesMinor.
         /// </summary>
         public const ushort ProtoMinor = 18;
         /// <summary>First protocol minor with WTTG2+ building sync (BuildingState, the guard's building requests).</summary>
