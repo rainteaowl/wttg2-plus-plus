@@ -164,14 +164,16 @@ namespace WTTG2MP.Game.Patches.Threats
 
         /// <summary>
         /// Releases a stale hold: the doll maker's pending visit is unhooked from the PC and re-armed on the game's retry,
-        /// the mutex goes idle, the breaker lock-out and the save lock go. Returns what was released (for the log).
+        /// the mutex goes idle, the breaker lock-out and the save lock go (when another WTTG2+ enemy bit remains, the save
+        /// lock stays on and <paramref name="keptSaveLock"/> is set so the watchdog clears it once idle, R176). Returns
+        /// what was released (for the log).
         /// </summary>
-        public static string Release()
+        public static string Release(out bool keptSaveLock)
         {
             ENEMY_STATE held = GameCompat.EnemyState;
             string what = "enemy state " + held + ", lock-out " + GameCompat.PowerLockedOut + ", save lock " + DataManager.LockSave;
             DollMakerManager dm = EnemyManager.DollMakerManager;
-            if (dm != null && GameCompat.HasEnemy(ENEMY_STATE.DOLL_MAKER) && computerController.Ins != null)
+            if (dm != null && held == ENEMY_STATE.DOLL_MAKER && computerController.Ins != null)
             {
                 CustomEvent enter = computerController.Ins.EnterEvents;
                 int before = enter.Count;
@@ -194,7 +196,9 @@ namespace WTTG2MP.Game.Patches.Threats
             }
             GameCompat.EnemyState = ENEMY_STATE.IDLE;
             GameCompat.SetPowerLockedOut(false, held);
-            if (!GameCompat.Plus || GameCompat.Enemies == 0u) DataManager.LockSave = false;
+            bool keep = ThreatWatchdog.KeepSaveLock(GameCompat.Plus, GameCompat.Enemies);
+            keptSaveLock = keep && DataManager.LockSave;
+            if (!keep) DataManager.LockSave = false;
             return what;
         }
     }

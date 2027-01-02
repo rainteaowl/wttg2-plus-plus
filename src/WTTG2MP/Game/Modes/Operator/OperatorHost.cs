@@ -36,6 +36,7 @@ namespace WTTG2MP.Game.Modes.Operator
         readonly ThreatTracker threats = new ThreatTracker();
         readonly ThreatWatchdog watchdog = new ThreatWatchdog();
         float watchdogNext;
+        bool saveUnlockPending;
         readonly PcIntelHost pc = new PcIntelHost();
         readonly List<ThreatEvent> reconciled = new List<ThreatEvent>();
         bool needThreatSnapshot = true;
@@ -96,6 +97,8 @@ namespace WTTG2MP.Game.Modes.Operator
                     trips.Clear();
                     lightLabels.Clear();
                     threats.Reset();
+                    watchdog.Reset();
+                    saveUnlockPending = false;
                     pc.Reset();
                     needThreatSnapshot = true;
                     Mirror.Threats.PlusEnemyRegistry.ResetHostEvents();
@@ -108,6 +111,7 @@ namespace WTTG2MP.Game.Modes.Operator
             {
                 wasLive = true;
                 policeWarningAt = -1000f;
+                saveUnlockPending = false;
                 OperatorFeed.Clear();
             }
             if (lightLabels.Count != sync.Objects.Lights.Count) lightLabels = Rooms.LightLabels(sync.Objects.Lights);
@@ -170,6 +174,15 @@ namespace WTTG2MP.Game.Modes.Operator
             if ((enemy == ThreatBoard.EnemyIdle || enemy == ThreatBoard.EnemyLocked) && !lockedOut)
             {
                 watchdog.Reset();
+                if (ThreatWatchdog.CanClearDeferredSaveLock(saveUnlockPending, enemy, lockedOut, GameCompat.Enemies))
+                {
+                    saveUnlockPending = false;
+                    if (DataManager.LockSave)
+                    {
+                        DataManager.LockSave = false;
+                        MpLog.Info("threat watchdog: cleared deferred save lock");
+                    }
+                }
                 return;
             }
             // The probes (FindObjectsOfType per figure type) run only once a hold has lasted a while (review camfix L-7): until
@@ -179,14 +192,16 @@ namespace WTTG2MP.Game.Modes.Operator
             bool backed = probe && LastBacking != "nothing";
             if (!watchdog.Stale(enemy, lockedOut, backed, false, MpSession.Now)) return;
             ENEMY_STATE held = GameCompat.EnemyState;
-            string what = ThreatHold.Release();
+            bool keptSaveLock;
+            string what = ThreatHold.Release(out keptSaveLock);
+            if (keptSaveLock) saveUnlockPending = true;
+            else if (!ThreatWatchdog.KeepSaveLock(GameCompat.Plus, GameCompat.Enemies)) saveUnlockPending = false;
             WatchdogReleases++;
             watchdog.Reset();
             MpLog.Warn("threat watchdog: nothing of the threat in the world and nothing waiting for " + watchdog.Limit.ToString("0") + " s; released " + what);
-            bool singleEnemy = GameCompat.Plus && held != ENEMY_STATE.IDLE && held != ENEMY_STATE.LOCKED;
             foreach (ThreatStatus t in threats.Snapshot())
             {
-                if (singleEnemy && ThreatBoard.EnemyStateOf(t.Kind) != (byte)held) continue;
+                if (!ThreatWatchdog.ShouldEndThreat(GameCompat.Plus, (byte)held, t.Kind)) continue;
                 var e = new ThreatEvent { Kind = t.Kind, Phase = ThreatPhase.End };
                 if (threats.Apply(e.Kind, e.Phase, ThreatStep.None, null)) Send(s, e, send, "released by the threat watchdog");
             }

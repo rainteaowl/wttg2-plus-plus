@@ -50,5 +50,37 @@ namespace WTTG2MP.Core.State
         }
 
         public void Reset() { since = -1; }
+
+        /// <summary>
+        /// Whether releasing a stale hold should keep the save lock for now because WTTG2+ still has another active enemy
+        /// bit (R176). On the original game, or when no enemy bit remains, the save lock clears at once.
+        /// </summary>
+        public static bool KeepSaveLock(bool plus, uint remainingEnemies)
+        {
+            return plus && remainingEnemies != 0u;
+        }
+
+        /// <summary>
+        /// Whether a save lock deferred during an earlier watchdog release can now be cleared: the flag is set, the enemy
+        /// state is idle (not <see cref="ThreatBoard.EnemyLocked"/>), no power lock-out is held, and no active enemy bits
+        /// remain (R176).
+        /// </summary>
+        public static bool CanClearDeferredSaveLock(bool pending, byte enemyState, bool lockedOut, uint activeEnemies)
+        {
+            return pending && enemyState == ThreatBoard.EnemyIdle && !lockedOut && activeEnemies == 0u;
+        }
+
+        /// <summary>
+        /// Whether a watchdog release of <paramref name="releasedEnemyState"/> should end <paramref name="kind"/> in
+        /// <see cref="ThreatTracker"/>. On WTTG2+ when a specific enemy bit was released, only threats backed by that bit
+        /// end so concurrent threats stay intact; otherwise (original game, or a power-lock-out-only release) every
+        /// running threat ends (R176).
+        /// </summary>
+        public static bool ShouldEndThreat(bool plus, byte releasedEnemyState, ThreatKind kind)
+        {
+            if (plus && releasedEnemyState != ThreatBoard.EnemyIdle && releasedEnemyState != ThreatBoard.EnemyLocked)
+                return ThreatBoard.EnemyStateOf(kind) == releasedEnemyState;
+            return true;
+        }
     }
 }

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace WTTG2MP.Core.Tests
 {
-    /// <summary>WTTG2+ P2 enemy sync foundation and Executioner (protocol 1.18, R165).</summary>
+    /// <summary>WTTG2+ P2 enemy sync: foundation, all P2 enemies, phone/laser and watchdog helpers (protocol 1.18, R165-R176).</summary>
     public class PlusEnemyTests
     {
         static T RoundTrip<T>(T m) where T : IMessage
@@ -832,6 +832,33 @@ namespace WTTG2MP.Core.Tests
             string baseCult = ThreatBoard.Banner(ThreatBoard.EnemyCult, null, both.StepOf(ThreatKind.Hitman));
             Assert.Equal("Someone is in the apartment - A laser is sweeping the apartment - Delfalco is outside the door",
                 ThreatBoard.PlusBanner(baseCult, ThreatBoard.EnemyCult, EnemySet.Of(ThreatBoard.EnemyCult), false, both));
+        }
+
+        [Fact]
+        public void Watchdog_release_selection_and_deferred_save_unlock()
+        {
+            // Save lock: vanilla always clears; WTTG2+ keeps only when another enemy bit remains (R176).
+            Assert.False(ThreatWatchdog.KeepSaveLock(false, 0u));
+            Assert.False(ThreatWatchdog.KeepSaveLock(false, EnemySet.Of(EnemySet.Delfalco)));
+            Assert.False(ThreatWatchdog.KeepSaveLock(true, 0u));
+            Assert.True(ThreatWatchdog.KeepSaveLock(true, EnemySet.Of(EnemySet.Delfalco)));
+
+            // Deferred save unlock: only when pending, enemy state is idle (not LOCKED), no power lock-out, and no active bits.
+            Assert.True(ThreatWatchdog.CanClearDeferredSaveLock(true, ThreatBoard.EnemyIdle, false, 0u));
+            Assert.False(ThreatWatchdog.CanClearDeferredSaveLock(false, ThreatBoard.EnemyIdle, false, 0u));
+            Assert.False(ThreatWatchdog.CanClearDeferredSaveLock(true, ThreatBoard.EnemyLocked, false, 0u));
+            Assert.False(ThreatWatchdog.CanClearDeferredSaveLock(true, EnemySet.NewNoir, false, 0u));
+            Assert.False(ThreatWatchdog.CanClearDeferredSaveLock(true, ThreatBoard.EnemyIdle, true, 0u));
+            Assert.False(ThreatWatchdog.CanClearDeferredSaveLock(true, ThreatBoard.EnemyIdle, false, EnemySet.Of(EnemySet.NewNoir)));
+
+            // Threat end selection: WTTG2+ single-enemy release ends only that enemy's threat; vanilla or lock-out-only ends all.
+            Assert.True(ThreatWatchdog.ShouldEndThreat(true, EnemySet.Tanner, ThreatKind.Tanner));
+            Assert.False(ThreatWatchdog.ShouldEndThreat(true, EnemySet.Tanner, ThreatKind.Delfalco));
+            Assert.False(ThreatWatchdog.ShouldEndThreat(true, EnemySet.Tanner, ThreatKind.DollMaker));
+            Assert.True(ThreatWatchdog.ShouldEndThreat(true, ThreatBoard.EnemyIdle, ThreatKind.Delfalco));
+            Assert.True(ThreatWatchdog.ShouldEndThreat(true, ThreatBoard.EnemyLocked, ThreatKind.Delfalco));
+            Assert.True(ThreatWatchdog.ShouldEndThreat(false, ThreatBoard.EnemyDollMaker, ThreatKind.DollMaker));
+            Assert.True(ThreatWatchdog.ShouldEndThreat(false, ThreatBoard.EnemyDollMaker, ThreatKind.Hitman));
         }
     }
 }
