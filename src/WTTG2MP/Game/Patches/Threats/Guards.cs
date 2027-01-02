@@ -42,7 +42,11 @@ namespace WTTG2MP.Game.Patches.Threats
             if (OperatorFeed.HostActive())
             {
                 HostKills++;
-                OperatorFeed.Add(ThreatText.KillerOf(Reason), ThreatPhase.Kill, ThreatStep.None, Reason ?? "");
+                ThreatKind killer = ThreatText.KillerOf(Reason);
+                if (killer == ThreatKind.Cult && GameCompat.Plus
+                    && GameCompat.HasEnemy((ENEMY_STATE)EnemySet.NewNoir) && !GameCompat.HasEnemy(ENEMY_STATE.CULT))
+                    killer = ThreatKind.NewNoir;
+                OperatorFeed.Add(killer, ThreatPhase.Kill, ThreatStep.None, Reason ?? "");
             }
             return true;
         }

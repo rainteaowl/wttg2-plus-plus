@@ -176,18 +176,259 @@ namespace WTTG2MP.Game
             // rotation at the dead drop sit in PowerBehaviour.Update and BreatherManager.PlayerSpawnedToDeadDrop, skipped above.
             if (GameCompat.Plus)
             {
-                SkipPlus(l, "BombMakerManager", "no Bomb Maker of its own", "Update", "ReleaseTheBombMaker", "ReleaseTheBombMakerInstantly");
-                SkipPlus(l, "KidnapperManager", "no Kidnapper of its own", "Update", "ReleaseKidnapper", "AddKidnapperPowerEvent", "ExecutePowerOffEvent");
-                SkipPlus(l, "EXEManager", "no Executioner of its own", "Update", "TriggerJump");
-                SkipPlus(l, "TannerManager", "no Tanner of its own", "Update");
-                SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StartAlleywayPatrol", "StageBehindJump");
-                SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Stage8thFloor", "Spawn8thFloor", "SpawnOnAlleywayEntry", "StageBehindJump");
-                SkipPlus(l, "MaleNoirBehavior", "no new Noir of its own", "StageBehindJump", "Stage8thFloorHallwayJump");
+                SkipPlus(l, "BombMakerManager", "no Bomb Maker of its own", "Update", "ReleaseTheBombMaker", "ReleaseTheBombMakerInstantly",
+                    "ReleaseTheBombMakerFastDBG", "BombMakerPresence", "TriggerAutoPCLeave");
+                l.Add(PlusHook("BombMakerManager", "triggerSulphurTimesUp", "WTTG2+ P2: guest skip; host Bomb Maker sulphur check",
+                    typeof(BombMakerPatches), "SulphurTimesUpPrefix", "SulphurTimesUpPostfix"));
+                l.Add(PlusSkipAndPost("BombMakerManager", "triggerBombMakerKill", "WTTG2+ P2: guest skip; host Bomb Maker ambush armed",
+                    typeof(BombMakerPatches), "KillArmedPostfix"));
+                l.Add(PlusSkipAndPost("BombMakerManager", "ClearPresenceState", "WTTG2+ P2: guest skip; host Bomb Maker presence end",
+                    typeof(BombMakerPatches), "ClearPresencePostfix"));
+                l.Add(PlusHook("BombMakerManager", "PlayLaugh", "WTTG2+ P2: host Bomb Maker laugh cue",
+                    typeof(BombMakerPatches), null, "LaughPostfix"));
+                l.Add(PlusHook("BombMakerManager", "PlayExplosion", "WTTG2+ P2: host Bomb Maker distant explosion 1 cue",
+                    typeof(BombMakerPatches), null, "Explosion1Postfix"));
+                l.Add(PlusHook("BombMakerManager", "PlayExplosion2", "WTTG2+ P2: host Bomb Maker distant explosion 2 cue",
+                    typeof(BombMakerPatches), null, "Explosion2Postfix"));
+                l.Add(PlusSkipAndPost("BombMakerDeskPresence", "AddComputerPresence", "WTTG2+ P2: guest skip; host Bomb Maker presence armed",
+                    typeof(BombMakerPatches), "PresenceArmedPostfix"));
+                l.Add(PlusSkipAndPost("BombMakerDeskPresence", "TriggerPresence", "WTTG2+ P2: guest skip; host Bomb Maker presence talk",
+                    typeof(BombMakerPatches), "PresenceTalkPostfix"));
+                SkipPlus(l, "BombMakerDeskJumper", "no Bomb Maker PC kill of its own", "AddComputerJump");
+                l.Add(PlusSkipAndPost("BombMakerDeskJumper", "TriggerJump", "WTTG2+ P2: guest skip; host Bomb Maker PC kill",
+                    typeof(BombMakerPatches), "PcKillPostfix"));
+                SkipPlus(l, "BombMakerBehaviour", "no Bomb Maker door kill of its own", "StageBombMakerOutsideKill", "stageApartmentJump", "stageFloor8Jump", "stageFloor1Jump");
+                l.Add(PlusHook("BombMakerApartmentJump", "ShoulderRotate", "WTTG2+ P2: host Bomb Maker main door kill",
+                    typeof(BombMakerPatches), null, "DoorKillPostfix"));
+                l.Add(PlusHook("BombMakerBehindJump", "ElbowRot", "WTTG2+ P2: host Bomb Maker hallway kill",
+                    typeof(BombMakerPatches), null, "HallKillPostfix"));
+                l.Add(PlusHook("HitmanBehaviour", "GunFlashBombMaker", "WTTG2+ P2: host Bomb Maker gunshot cue",
+                    typeof(BombMakerPatches), null, "GunshotPostfix"));
+                l.Add(Property(typeof(EnemyManager), "BombMakerManager", "WTTG2+ P2: Bomb Maker manager singleton"));
+                l.Add(PlusProp("BombMakerManager", "IsBombMakerActive", "WTTG2+ P2: Bomb Maker released state"));
+                foreach (string f in new[] { "SulphurTaken", "sulphurActive", "sulphurTimeStamp", "sulphurWindow", "packageHub", "explosionHub1", "explosionHub2" })
+                    l.Add(PlusField("BombMakerManager", f, "WTTG2+ P2: Bomb Maker timer and audio hubs"));
+                foreach (string f in new[] { "ArmBM", "hub" })
+                    l.Add(PlusField("BombMakerPresenceGunJump", f, "WTTG2+ P2: Bomb Maker desk presence arm and hub"));
+                foreach (string f in new[] { "BMNeck", "BMShoulder", "MouthTalkHub" })
+                    l.Add(PlusField("BombMakerYoureUseless", f, "WTTG2+ P2: Bomb Maker PC kill bones and hub"));
+                l.Add(PlusField("BombMakerApartmentJump", "shoulderBM", "WTTG2+ P2: Bomb Maker apartment kill bone"));
+                l.Add(PlusField("BombMakerBehindJump", "elbowBM", "WTTG2+ P2: Bomb Maker hallway kill bone"));
+                l.Add(PlusField("BombMakerRecolorer", "chosenMat", "WTTG2+ P2: Bomb Maker suit material"));
+                foreach (string f in new[] { "BombMakerPresence", "BombMakerPCKill", "BombMakerApartmentJump", "BombMakerHallwayJump" })
+                    l.Add(PlusField("CustomObjectLookUp", f, "WTTG2+ P2: Bomb Maker mirror puppet prefabs"));
+                foreach (string f in new[] { "bombmaker", "bombmakertalk", "explosion", "youreuseless" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Bomb Maker audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "BOMB_MAKER", Core.State.EnemySet.BombMaker, "WTTG2+ P2: Bomb Maker enemy state id"));
+                SkipPlus(l, "KidnapperManager", "no Kidnapper of its own", "Update", "ReleaseKidnapper", "ExecutePowerOffEvent", "Jumps_PIKO");
+                l.Add(PlusSkipAndPost("KidnapperManager", "AddKidnapperPowerEvent", "WTTG2+ P2: guest skip; host Kidnapper blackout start",
+                    typeof(KidnapperPatches), "PowerEventPostfix"));
+                l.Add(PlusHook("KidnapperManager", "KidnapperPass", "WTTG2+ P2: host Kidnapper lights check pass",
+                    typeof(KidnapperPatches), null, "PassPostfix"));
+                l.Add(PlusSkipAndPost("KidnapperManager", "Jumps_PCJump", "WTTG2+ P2: guest skip; host Kidnapper PC stalk",
+                    typeof(KidnapperPatches), "PcStalkPostfix"));
+                l.Add(PlusSkipAndPost("KidnapperManager", "Jumps_POKI", "WTTG2+ P2: guest skip; host Kidnapper door ambush",
+                    typeof(KidnapperPatches), "DoorAmbushPostfix"));
+                SkipPlus(l, "KidnapperNewBehaviour", "no Kidnapper kill of its own", "AddJump", "AddOutsideJump", "PunchPlayer");
+                l.Add(PlusSkipAndPost("KidnapperNewBehaviour", "ExecPCAnimation", "WTTG2+ P2: guest skip; host Kidnapper PC jump",
+                    typeof(KidnapperPatches), "PcJumpPostfix"));
+                l.Add(PlusSkipAndPost("KidnapperNewBehaviour", "ExecOutsideAnimation", "WTTG2+ P2: guest skip; host Kidnapper door jump",
+                    typeof(KidnapperPatches), "DoorJumpPostfix"));
+                l.Add(PlusHook("KidnapperNewBehaviour", "UnstageInsideJumpscare", "WTTG2+ P2: host Kidnapper blackout end",
+                    typeof(KidnapperPatches), null, "UnstagePostfix"));
+                l.Add(Property(typeof(EnemyManager), "KidnapperManager", "WTTG2+ P2: Kidnapper manager singleton"));
+                foreach (string f in new[] { "kidnapperTimerActive", "kidnapperTimeStamp", "kidnapperWindow",
+                    "theAho", "myAho", "KidnapperTime", "CanDoom", "LeftHiding", "stairwayVector" })
+                    l.Add(PlusField("KidnapperManager", f, "WTTG2+ P2: Kidnapper state and moving audio hub"));
+                foreach (string f in new[] { "Ins", "myAnimator", "myAHO" })
+                    l.Add(PlusField("KidnapperNewBehaviour", f, "WTTG2+ P2: Kidnapper figure and voice hub"));
+                foreach (string f in new[] { "TheSource", "NothingHere", "KidnapperFootstep1", "KidnapperFootstep2", "KidnapperFootstep3",
+                    "kidnapperjump", "kidnapperline", "punch" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Kidnapper audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "KIDNAPPER", Core.State.EnemySet.Kidnapper, "WTTG2+ P2: Kidnapper enemy state id"));
+                SkipPlus(l, "EXEManager", "no Executioner of its own", "Update", "ReleaseExecutor", "StagePatrol");
+                l.Add(PlusSkipAndPost("EXEManager", "Spawn", "WTTG2+ P2: guest skip; host Executioner patrol start",
+                    typeof(ExecutionerPatches), "SpawnPostfix"));
+                l.Add(PlusSkipAndPost("EXEManager", "DeSpawn", "WTTG2+ P2: guest skip; host Executioner patrol end",
+                    typeof(ExecutionerPatches), "DeSpawnPostfix"));
+                l.Add(PlusHook("EXEManager", "TriggerJump", "WTTG2+ P2: guest skip; host Executioner alerted at PC",
+                    typeof(ExecutionerPatches), "TriggerJumpPrefix", "TriggerJumpPostfix"));
+                l.Add(PlusSkipAndPost("EXEManager", "ComputerJump", "WTTG2+ P2: guest skip; host Executioner desk jump",
+                    typeof(ExecutionerPatches), "ComputerJumpPostfix"));
+                l.Add(PlusSkipAndPost("EXEManager", "DoorKickKill", "WTTG2+ P2: guest skip; host Executioner door kick",
+                    typeof(ExecutionerPatches), "DoorKickKillPostfix"));
+                l.Add(PlusHook("EXEManager", "PunchPlayer", "WTTG2+ P2: guest skip; host Executioner punch",
+                    typeof(ExecutionerPatches), "PunchPlayerPrefix", "PunchPlayerPostfix"));
+                l.Add(PlusSkipAndPost("WalkingEXE", "stageMe", "WTTG2+ P2: guest skip; host Executioner hallway walk",
+                    typeof(ExecutionerPatches), "WalkingStagePostfix"));
+                l.Add(PlusHook("EXEAHOManager", "MoveMeToElevator", "WTTG2+ P2: host Executioner whistling down hallway",
+                    typeof(ExecutionerPatches), null, "MoveMeToElevatorPostfix"));
+                l.Add(PlusHook("EXEAHOManager", "MoveMeToStairwayDoor", "WTTG2+ P2: host Executioner leaving hallway",
+                    typeof(ExecutionerPatches), null, "MoveMeToStairwayPostfix"));
+                foreach (string f in new[] { "Ins", "fireTimeStamp", "fireWindow", "fireWindowActive", "IsActive", "jumpTriggered", "PUNCH", "myAnimator" })
+                    l.Add(PlusField("EXEManager", f, "WTTG2+ P2: Executioner state and figure"));
+                l.Add(PlusField("WalkingEXE", "WIDE", "WTTG2+ P2: Executioner wide walk scale"));
+                foreach (string f in new[] { "Ins", "theAho", "stairwayVector" })
+                    l.Add(PlusField("EXEAHOManager", f, "WTTG2+ P2: Executioner moving hallway audio hub"));
+                l.Add(PlusMethod("TarotVengeance", "Killed", "WTTG2+ P2: enemy removed by Tarot Vengeance"));
+                l.Add(PlusField("CustomObjectLookUp", "ExecutionerPrefab", "WTTG2+ P2: Executioner mirror puppet prefab"));
+                foreach (string f in new[] { "hallDoorOpenClose", "whistlingReverb", "exeJump", "exePunch1" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Executioner audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "EXECUTIONER", Core.State.EnemySet.Executioner, "WTTG2+ P2: Executioner enemy state id"));
+                SkipPlus(l, "TannerManager", "no Tanner of its own", "Update", "StageTannerPatrol", "MainRoomAttackAction", "TheCallerTanner");
+                l.Add(PlusSkipAndPost("TannerManager", "StageWindowPeak", "WTTG2+ P2: guest skip; host Tanner window knock",
+                    typeof(TannerPatches), "WindowKnockPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "TriggerWindowPeak", "WTTG2+ P2: guest skip; host Tanner window peek",
+                    typeof(TannerPatches), "WindowPeekPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "ExitWindowPeak", "WTTG2+ P2: guest skip; host Tanner window leave",
+                    typeof(TannerPatches), "WindowLeavePostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "Spawn", "WTTG2+ P2: guest skip; host Tanner hall approach",
+                    typeof(TannerPatches), "HallApproachPostfix"));
+                l.Add(PlusHook("TannerManager", "PlayerEnteredPeepHole", "WTTG2+ P2: guest skip; host Tanner peephole scare",
+                    typeof(TannerPatches), "PeepHolePrefix", "PeepHolePostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "KeypadDespawnTanner", "WTTG2+ P2: guest skip; host Tanner keypad blocked",
+                    typeof(TannerPatches), "KeypadBlockedPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "StageComputerJump", "WTTG2+ P2: guest skip; host Tanner desk stalk",
+                    typeof(TannerPatches), "DeskStalkPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "StageKickMainDoorJump", "WTTG2+ P2: guest skip; host Tanner door stalk",
+                    typeof(TannerPatches), "DoorStalkPostfix"));
+                l.Add(PlusSkipAndPost("TannerManager", "DeSpawn", "WTTG2+ P2: guest skip; host Tanner despawn",
+                    typeof(TannerPatches), "DeSpawnPostfix"));
+                SkipPlus(l, "TannerBehaviour", "no Tanner kill of its own", "TriggerKickDoorJump", "AddMainDoorJump", "RunAwayFromDoor");
+                l.Add(PlusSkipAndPost("TannerBehaviour", "TriggerComputerJump", "WTTG2+ P2: guest skip; host Tanner desk jump",
+                    typeof(TannerPatches), "DeskJumpPostfix"));
+                l.Add(PlusSkipAndPost("TannerBehaviour", "TriggerRushPlayerJump", "WTTG2+ P2: guest skip; host Tanner door jump",
+                    typeof(TannerPatches), "DoorJumpPostfix"));
+                foreach (string f in new[] { "Ins", "IsHunting", "IsActive",
+                    "fireTimeStamp", "fireWindow", "fireWindowActive", "JumpSFX", "NeedleSFX", "WindowKnockSFX" })
+                    l.Add(PlusField("TannerManager", f, "WTTG2+ P2: Tanner state and audio"));
+                foreach (string f in new[] { "Ins", "myAC", "syringe", "syringeAC", "voiceHub", "laughSFX", "havingFunSFX",
+                    "TannerIsCustom", "processingFootSteps" })
+                    l.Add(PlusField("TannerBehaviour", f, "WTTG2+ P2: Tanner figure, dual rig and audio"));
+                foreach (string m in new[] { "SwitchToNormal", "SwitchToCustom", "ToggleFootSteps" })
+                    l.Add(PlusMethod("TannerBehaviour", m, "WTTG2+ P2: guest mirrors Tanner rig swap and footsteps"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "TANNER", Core.State.EnemySet.Tanner, "WTTG2+ P2: Tanner enemy state id"));
+                SkipPlus(l, "DelfalcoBehaviour", "no Delfalco of its own", "Update", "ReleaseMe", "StageBehindJump",
+                    "PlayerStateChanged", "MainDoorOpened", "LobbyTriggerEntered", "PlayeredEnteredPackageTrigger",
+                    "MoveIntoAlleyway", "StageDumpsterJump", "StageDoorJump", "CalledDelfalco", "SetKnowsApartment", "CamsClosed");
+                l.Add(PlusHook("DelfalcoBehaviour", "StairCaseDoorOpened", "WTTG2+ P2: guest skip; host Delfalco stairwell trap",
+                    typeof(DelfalcoPatches), "StairDoorPrefix", "StairDoorPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "ComeOutTheElevator", "WTTG2+ P2: guest skip; host Delfalco hallway chase",
+                    typeof(DelfalcoPatches), "ChasePostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "CamsOpened", "WTTG2+ P2: guest skip; host Delfalco camera trap",
+                    typeof(DelfalcoPatches), "CamsOpenedPrefix", "CamsOpenedPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "StartAlleywayPatrol", "WTTG2+ P2: guest skip; host Delfalco alley patrol",
+                    typeof(DelfalcoPatches), "AlleyPatrolPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "AlleywayNoticePlayer", "WTTG2+ P2: guest skip; host Delfalco alley chase",
+                    typeof(DelfalcoPatches), "AlleyNoticePrefix", "AlleyNoticePostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "PlayerRanAway", "WTTG2+ P2: guest skip; host Delfalco alley end",
+                    typeof(DelfalcoPatches), "RanAwayPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerHomePatrol", "WTTG2+ P2: guest skip; host Delfalco home approach",
+                    typeof(DelfalcoPatches), "HomePatrolPrefix", "HomePatrolPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "EnterMainRoom", "WTTG2+ P2: guest skip; host Delfalco home search",
+                    typeof(DelfalcoPatches), "EnterMainRoomPrefix", "EnterMainRoomPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "WalkOut", "WTTG2+ P2: guest skip; host Delfalco home leave",
+                    typeof(DelfalcoPatches), "WalkOutPostfix"));
+                l.Add(PlusSkipAndPost("DelfalcoBehaviour", "DeSpawn", "WTTG2+ P2: guest skip; host Delfalco despawn",
+                    typeof(DelfalcoPatches), "DeSpawnPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerChaseJump", "WTTG2+ P2: guest skip; host Delfalco chase kill",
+                    typeof(DelfalcoPatches), "ChaseKillPrefix", "ChaseKillPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerBehindJump", "WTTG2+ P2: guest skip; host Delfalco behind kill",
+                    typeof(DelfalcoPatches), "BehindKillPrefix", "BehindKillPostfix"));
+                l.Add(PlusHook("DelfalcoBehaviour", "TriggerDoorJump", "WTTG2+ P2: guest skip; host Delfalco door kill",
+                    typeof(DelfalcoPatches), "DoorKillPrefix", "DoorKillPostfix"));
+                foreach (string f in new[] { "myAnimator", "myAho", "alleywayCueAHO", "myFootstepController", "released",
+                    "fireTimeStamp", "fireWindow", "fireWindowActive", "shortFireTimeStamp", "shortFireWindow", "shortFireWindowActive",
+                    "chasingPlayer", "alleywayChase", "patrolStarted", "stagedCamsTrap", "hasAppearedOnCams",
+                    "inApartment", "noticedPlayerAlleyway", "duringChaseKill", "stagedKill", "duringKill",
+                    "stageKill", "alleywayPatrolActive", "canStageDumpsterJump" })
+                    l.Add(PlusField("DelfalcoBehaviour", f, "WTTG2+ P2: Delfalco state, figure and audio"));
+                foreach (string f in new[] { "running", "dismissFootsteps" })
+                    l.Add(PlusField("DelfalcoFootstepController", f, "WTTG2+ P2: Delfalco footstep state"));
+                foreach (string f in new[] { "delfalcoChaseLine", "delfalcoChaseJump", "delfalcoChaseJumpB", "delfalcoWhistle", "delfalcoBehindJump", "delfalcoJumpA" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: Delfalco audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "DELFALCO", Core.State.EnemySet.Delfalco, "WTTG2+ P2: Delfalco enemy state id"));
+                SkipPlus(l, "FemaleNoirBehavior", "no new Noir of its own", "Update", "TriggerMaleNoirKill", "StageBehindJump", "PlayerRotated", "HammerHit", "FinalHit");
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "Stage8thFloor", "WTTG2+ P2: guest skip; host Female Noir floor 8 stage",
+                    typeof(NewNoirPatches), "Floor8Postfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "Spawn8thFloor", "WTTG2+ P2: guest skip; host Female Noir floor 8 spawn",
+                    typeof(NewNoirPatches), "Floor8Postfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "SpawnOnAlleywayEntry", "WTTG2+ P2: guest skip; host Female Noir alley spawn",
+                    typeof(NewNoirPatches), "AlleySpawnPostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "BeginMinigame", "WTTG2+ P2: guest skip; host Female Noir come closer",
+                    typeof(NewNoirPatches), "ComeCloserPostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "TriggerHeadTilt", "WTTG2+ P2: guest skip; host Female Noir head tilt",
+                    typeof(NewNoirPatches), "HeadTiltPostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "TriggerTooCloseKill", "WTTG2+ P2: guest skip; host Female Noir too close kill",
+                    typeof(NewNoirPatches), "TooClosePostfix"));
+                l.Add(PlusSkipAndPost("FemaleNoirBehavior", "TriggerBehindJump", "WTTG2+ P2: guest skip; host Female Noir behind jump",
+                    typeof(NewNoirPatches), "FemaleJumpPostfix"));
+                SkipPlus(l, "MaleNoirBehavior", "no new Noir of its own", "StageBehindJump", "TriggerPunch", "TriggerKick");
+                l.Add(PlusSkipAndPost("MaleNoirBehavior", "Stage8thFloorHallwayJump", "WTTG2+ P2: guest skip; host Male Noir floor 8 door ambush",
+                    typeof(NewNoirPatches), "MaleHallwayPostfix"));
+                l.Add(PlusSkipAndPost("MaleNoirBehavior", "TriggerBehindJump", "WTTG2+ P2: guest skip; host Male Noir behind jump",
+                    typeof(NewNoirPatches), "MaleJumpPostfix"));
+                l.Add(PlusSkipAndPost("MaleNoirBehavior", "Trigger8thFloorHallwayJump", "WTTG2+ P2: guest skip; host Male Noir hallway jump",
+                    typeof(NewNoirPatches), "MaleJumpPostfix"));
+                l.Add(PlusField("PowerBehaviour", "FemaleNoir", "WTTG2+ P2: Female Noir staged for power on (watchdog backing)"));
+                foreach (string f in new[] { "Ins", "animator", "hammer", "dontMove", "myAho", "behindJump", "checkPlayerRotation" })
+                    l.Add(PlusField("FemaleNoirBehavior", f, "WTTG2+ P2: Female Noir figure, hammer, state and audio"));
+                foreach (string f in new[] { "Ins", "animator" })
+                    l.Add(PlusField("MaleNoirBehavior", f, "WTTG2+ P2: Male Noir figure and animator"));
+                foreach (string f in new[] { "ComeCloser", "NotThatClose", "DontMove", "Boo", "MaleNoirJump" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: New Noir audio cues"));
+                l.Add(CheckedEnum(typeof(ENEMY_STATE), "NEWNOIR", Core.State.EnemySet.NewNoir, "WTTG2+ P2: New Noir enemy state id"));
                 SkipPlus(l, "HitManManager", "no hitman of WTTG2+'s new ways in", "HitmanEventDone", "StageLucasHolmes");
                 SkipPlus(l, "DollMakerManager", "no forced marker", "ForceMarker");
-                SkipPlus(l, "PhoneManager", "no phone calls of its own", "Update", "threatsActivated");
+                SkipPlus(l, "PhoneManager", "no phone calls of its own", "Update", "threatsActivated", "RingRing", "RingPhone", "PrepBreatherKill", "StageHarbinger");
+                l.Add(PlusSkipAndPost("PhoneManager", "PlayerIgnoredCall", "WTTG2+ P2: guest skip; host phone call ignored",
+                    typeof(PhoneLaserPatches), "PhoneIgnoredPostfix"));
+                l.Add(PlusSkipAndPost("PhoneManager", "DespawnMe", "WTTG2+ P2: guest skip; host phone call ended",
+                    typeof(PhoneLaserPatches), "PhoneDespawnPostfix"));
+                l.Add(PlusSkipAndPost("PhoneManager", "ForceDespawnMe", "WTTG2+ P2: guest skip; host phone call force ended",
+                    typeof(PhoneLaserPatches), "PhoneDespawnPostfix"));
+                l.Add(PlusHook("PhoneManager", "StageBreatherKill", "WTTG2+ P2: guest skip; host phone Breather kill armed",
+                    typeof(PhoneLaserPatches), "StageKillPrefix", "StageKillPostfix"));
+                SkipPlus(l, "PhoneBehaviour", "no local phone actions on the guest", "AttemptCall", "leftClickAction", "HangUp", "StopCalling", "ClosePhone", "ForceClosePhone");
+                l.Add(PlusHook("PhoneBehaviour", "Call", "WTTG2+ P2: guest skip; host apartment phone ringing",
+                    typeof(PhoneLaserPatches), "PhoneCallPrefix", "PhoneCallPostfix"));
+                l.Add(PlusHook("PhoneBehaviour", "Answer", "WTTG2+ P2: guest skip; host apartment phone answered",
+                    typeof(PhoneLaserPatches), "PhoneAnswerPrefix", "PhoneAnswerPostfix"));
+                SkipPlus(l, "BreatherNightNightJumper", "no phone night-night jump of its own", "AddComputerJump");
+                l.Add(PlusSkipAndPost("BreatherNightNightJumper", "TriggerJump", "WTTG2+ P2: guest skip; host Breather night-night jump",
+                    typeof(PhoneLaserPatches), "NightNightJumpPostfix"));
+                SkipPlus(l, "BreatherFloor8Trigger", "no floor-8 Breather of its own", "SpawnBreatherFloor8");
+                l.Add(PlusSkipAndPost("BreatherFloor8Trigger", "ActivateJumpscare", "WTTG2+ P2: guest skip; host Breather floor-8 jump",
+                    typeof(PhoneLaserPatches), "Floor8JumpPostfix"));
+                foreach (string f in new[] { "Ins", "phoneKilled", "IsActive" })
+                    l.Add(PlusField("PhoneManager", f, "WTTG2+ P2: apartment phone manager state"));
+                foreach (string f in new[] { "Ins", "pHONE_mODE", "myAHO", "screen", "screenRender", "callRender", "clockRender",
+                    "callHolder", "clockHolder", "idleScreenMat", "callingScreenMat", "inCallScreenMat",
+                    "vibration", "ringing", "accept", "hangup", "breathCalls" })
+                    l.Add(PlusField("PhoneBehaviour", f, "WTTG2+ P2: apartment phone visuals and audio"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "OFF", Mirror.Threats.PhoneLaserMirror.ModeOff, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "RINGING", Mirror.Threats.PhoneLaserMirror.ModeRinging, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "IN_CALL", Mirror.Threats.PhoneLaserMirror.ModeInCall, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "LOCKED_SCREEN", Mirror.Threats.PhoneLaserMirror.ModeLockedScreen, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "BUSY", Mirror.Threats.PhoneLaserMirror.ModeBusy, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "PREP_CALL", Mirror.Threats.PhoneLaserMirror.ModePrepCall, "WTTG2+ P2: apartment phone mode"));
+                foreach (string f in new[] { "me", "BreatherJumpscareObject", "BreatherAHO" })
+                    l.Add(PlusField("BreatherNightNightTrigger", f, "WTTG2+ P2: Breather night-night jumpscare mirror"));
+                foreach (string f in new[] { "me", "BreatherJumpscareObject" })
+                    l.Add(PlusField("BreatherFloor8Trigger", f, "WTTG2+ P2: Breather floor-8 jumpscare mirror"));
+                l.Add(PlusField("CustomObjectLookUp", "Floor8Breather", "WTTG2+ P2: Breather floor-8 mirror puppet prefab"));
                 SkipPlus(l, "VoIPManager", "no phone calls of its own", "ShowVoIP");
-                SkipPlus(l, "LucasLaserManager", "no laser of its own", "SpawnLaser");
+                SkipPlus(l, "LucasLaserManager", "no laser of its own", "FixedUpdate", "moveLaser", "BathroomDoorWasOpened");
+                l.Add(PlusSkipAndPost("LucasLaserManager", "SpawnLaser", "WTTG2+ P2: guest skip; host Lucas laser sweep start",
+                    typeof(PhoneLaserPatches), "LaserSpawnPostfix"));
+                l.Add(PlusSkipAndPost("LucasLaserManager", "DespawnLucasLaser", "WTTG2+ P2: guest skip; host Lucas laser sweep end",
+                    typeof(PhoneLaserPatches), "LaserDespawnPostfix"));
+                l.Add(PlusSkipAndPost("LucasLaserManager", "ExplodeGameOver", "WTTG2+ P2: guest skip; host Lucas laser kill",
+                    typeof(PhoneLaserPatches), "LaserKillPostfix"));
+                foreach (string f in new[] { "Ins", "myLaser", "laserActive" })
+                    l.Add(PlusField("LucasLaserManager", f, "WTTG2+ P2: Lucas laser beam mirror"));
+                foreach (string f in new[] { "breather_hearyou", "breather_nightnight", "booooom", "wttg1_laugh" })
+                    l.Add(PlusField("CustomSoundLookUp", f, "WTTG2+ P2: phone Breather and Lucas laser audio cues"));
                 SkipPlus(l, "KeypadManager", "no keypad timer of its own", "Update");
                 SkipPlus(l, "RouterBehaviour", "no router jam timer of its own", "Update");
                 SkipPlus(l, "RemoteVPNObject", "mirrored remote VPNs generate no local coins", "Update");
@@ -326,6 +567,7 @@ namespace WTTG2MP.Game
                     l.Add(Method(GameCompat.EnemyStateType, f, "WTTG2+: enemy mutex mirrored"));
                 foreach (string f in new[] { "IsLocked", "AddPowerStateLock", "RemovePowerStateLock" })
                     l.Add(Method(GameCompat.PowerStateType, f, "WTTG2+: power lock-out mirrored"));
+                l.Add(PlusField("PowerStateManager", "_powerStateStackPool", "WTTG2+ P2: per-enemy power lock (watchdog backing)"));
             }
             else l.Add(Field(typeof(EnemyManager), "State", "enemy mutex mirrored"));
             l.Add(Field(typeof(TimeKeeper), "gameHour", "guest clock written from the host"));
@@ -380,6 +622,9 @@ namespace WTTG2MP.Game
             l.Add(Property(typeof(DoorTrigger), "AudioHub", "host: operator's fake knock plays at the main door"));
             l.Add(Field(typeof(SoundLookUp), "LoudDoorBang", "fake knock sound"));
             l.Add(Field(typeof(SoundLookUp), "CantBuyItem", "operator ping sound on the host"));
+            l.Add(Field(typeof(SoundLookUp), "JumpHit1", "WTTG2+ P2: Bomb Maker console jump cue"));
+            l.Add(Field(typeof(SoundLookUp), "JumpHit4", "WTTG2+ P2: New Noir console jump cue"));
+            l.Add(Field(typeof(SoundLookUp), "JumpHit7", "WTTG2+ P2: Floor 8 Breather console jump cue"));
             l.Add(Method(typeof(baseController), "SetMasterLock", "operator: the guest's player is locked"));
             l.Add(Method(typeof(InteractionManager), "LockInteraction", "operator: the guest cannot click the world"));
             l.Add(Method(typeof(crossHairBehaviour), "HideCrossHairGroup", "operator: no crosshair on the console"));
@@ -768,6 +1013,18 @@ namespace WTTG2MP.Game
             };
         }
 
+        static HookTarget PlusSkipAndPost(string type, string method, string purpose, Type patchClass, string postfix)
+        {
+            return new HookTarget
+            {
+                Id = type + "." + method,
+                Purpose = purpose,
+                Resolve = () => GameCompat.TypeOf(type) != null ? AccessTools.Method(GameCompat.TypeOf(type), method) : null,
+                Prefix = AccessTools.Method(typeof(GuestSchedulers), "SkipPrefix"),
+                Postfix = AccessTools.Method(patchClass, postfix),
+            };
+        }
+
         static HookTarget PlusField(string type, string name, string purpose)
         {
             return new HookTarget
@@ -854,6 +1111,26 @@ namespace WTTG2MP.Game
                 Purpose = purpose,
                 Resolve = () =>
                 {
+                    FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.Static);
+                    if (f == null) return null;
+                    long v = Convert.ToInt64(f.GetValue(null));
+                    if (v != expected) throw new InvalidOperationException("the game has " + v + ", mod expects " + expected);
+                    return f;
+                },
+            };
+        }
+
+        /// <summary>An enum member of a WTTG2+-only enum type resolved by name.</summary>
+        static HookTarget PlusCheckedEnum(string type, string name, byte expected, string purpose)
+        {
+            return new HookTarget
+            {
+                Id = type + "." + name + " = " + expected,
+                Purpose = purpose,
+                Resolve = () =>
+                {
+                    Type t = GameCompat.TypeOf(type);
+                    if (t == null) return null;
                     FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.Static);
                     if (f == null) return null;
                     long v = Convert.ToInt64(f.GetValue(null));

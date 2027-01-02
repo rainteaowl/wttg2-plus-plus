@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace WTTG2MP.Core.State
@@ -13,6 +14,17 @@ namespace WTTG2MP.Core.State
         const uint NoEnemies = 1u << ThreatBoard.EnemyIdle | 1u << ThreatBoard.EnemyLocked;
         /// <summary>The first enemy of WTTG2+ in its ENEMY_STATE.</summary>
         public const byte FirstPlus = 7;
+
+        // WTTG2+'s ENEMY_STATE values (above LOCKED = 6).
+        public const byte BombMaker = 7;
+        public const byte Tanner = 8;
+        public const byte Kidnapper = 9;
+        public const byte Executioner = 10;
+        public const byte Delfalco = 11;
+        public const byte NewNoir = 12;
+
+        /// <summary>WTTG2+ enemies with P2 adapters and ThreatEvents (expanded one enemy at a time through P2).</summary>
+        public const uint PlusTracked = (1u << Executioner) | (1u << Kidnapper) | (1u << Tanner) | (1u << BombMaker) | (1u << NewNoir) | (1u << Delfalco);
 
         public static uint Of(byte state) { return state <= WorldState.MaxEnemyState ? Clean(1u << state) : 0; }
 
@@ -32,12 +44,12 @@ namespace WTTG2MP.Core.State
         {
             switch (state)
             {
-                case 7: return "The Bomb Maker";
-                case 8: return "Tanner";
-                case 9: return "The Kidnapper";
-                case 10: return "The Executioner";
-                case 11: return "Delfalco";
-                case 12: return "The new Noir";
+                case BombMaker: return "The Bomb Maker";
+                case Tanner: return "Tanner";
+                case Kidnapper: return "The Kidnapper";
+                case Executioner: return "The Executioner";
+                case Delfalco: return "Delfalco";
+                case NewNoir: return "The new Noir";
                 default: return "A stranger";
             }
         }
@@ -45,10 +57,28 @@ namespace WTTG2MP.Core.State
         /// <summary>"Tanner is here", "Tanner and Delfalco are here"; null without an enemy of WTTG2+ in the set.</summary>
         public static string PlusBanner(uint set)
         {
-            var names = new List<string>();
-            for (byte s = FirstPlus; s <= WorldState.MaxEnemyState; s++) if (Has(set, s)) names.Add(PlusName(s));
-            if (names.Count == 0) return null;
-            return string.Join(" and ", names.ToArray()) + (names.Count == 1 ? " is here" : " are here");
+            return PlusBanner(set, null);
+        }
+
+        /// <summary>
+        /// The same, letting a P2 enemy with a known step supply its own banner phrase while any other active WTTG2+ enemies
+        /// keep the combined "&lt;names&gt; is/are here" phrasing.
+        /// </summary>
+        public static string PlusBanner(uint set, Func<byte, string> stepPhrase)
+        {
+            var custom = new List<string>();
+            var plain = new List<string>();
+            for (byte s = FirstPlus; s <= WorldState.MaxEnemyState; s++)
+            {
+                if (!Has(set, s)) continue;
+                string phrase = stepPhrase != null ? stepPhrase(s) : null;
+                if (!string.IsNullOrEmpty(phrase)) custom.Add(phrase);
+                else plain.Add(PlusName(s));
+            }
+            if (plain.Count > 0)
+                custom.Add(string.Join(" and ", plain.ToArray()) + (plain.Count == 1 ? " is here" : " are here"));
+            if (custom.Count == 0) return null;
+            return string.Join(" - ", custom.ToArray());
         }
     }
 }

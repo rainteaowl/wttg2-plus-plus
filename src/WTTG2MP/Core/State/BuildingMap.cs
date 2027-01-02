@@ -74,6 +74,12 @@ namespace WTTG2MP.Core.State
         Cult = 4,
         DollMaker = 5,
         Breather = 6,
+        Executioner = 7,
+        Kidnapper = 8,
+        Tanner = 9,
+        BombMaker = 10,
+        NewNoir = 11,
+        Delfalco = 12,
     }
 
     /// <summary>Something on the map: the hacker, a threat or a placed motion sensor.</summary>
@@ -906,7 +912,32 @@ namespace WTTG2MP.Core.State
                     return true;
                 case "Breather":
                 case "BreatherPatrol":
+                case "PlusBreatherNightNight":
+                case "PlusBreatherFloor8":
                     kind = MarkerKind.Breather;
+                    return true;
+                case "PlusExeWalk":
+                case "PlusExeKill":
+                    kind = MarkerKind.Executioner;
+                    return true;
+                case "PlusKidnapper":
+                    kind = MarkerKind.Kidnapper;
+                    return true;
+                case "PlusTanner":
+                    kind = MarkerKind.Tanner;
+                    return true;
+                case "PlusBmPresence":
+                case "PlusBmPcKill":
+                case "PlusBmAptKill":
+                case "PlusBmHallKill":
+                    kind = MarkerKind.BombMaker;
+                    return true;
+                case "PlusNewNoirFemale":
+                case "PlusNewNoirMale":
+                    kind = MarkerKind.NewNoir;
+                    return true;
+                case "PlusDelfalco":
+                    kind = MarkerKind.Delfalco;
                     return true;
                 default:
                     return false;
@@ -923,6 +954,12 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.Cult: return ThreatKind.Cult;
                 case MarkerKind.DollMaker: return ThreatKind.DollMaker;
                 case MarkerKind.Breather: return ThreatKind.Breather;
+                case MarkerKind.Executioner: return ThreatKind.Executioner;
+                case MarkerKind.Kidnapper: return ThreatKind.Kidnapper;
+                case MarkerKind.Tanner: return ThreatKind.Tanner;
+                case MarkerKind.BombMaker: return ThreatKind.BombMaker;
+                case MarkerKind.NewNoir: return ThreatKind.NewNoir;
+                case MarkerKind.Delfalco: return ThreatKind.Delfalco;
                 default: return ThreatKind.None;
             }
         }
@@ -934,9 +971,16 @@ namespace WTTG2MP.Core.State
         /// </summary>
         public static bool ThreatLive(MarkerKind k, byte enemyState, bool trackerActive)
         {
+            return ThreatLive(k, enemyState, EnemySet.Of(enemyState), trackerActive);
+        }
+
+        /// <summary>The same with WTTG2+'s full active-enemy set (when several enemies are active at once).</summary>
+        public static bool ThreatLive(MarkerKind k, byte enemyState, uint allEnemies, bool trackerActive)
+        {
             ThreatKind t = ThreatOf(k);
             if (t == ThreatKind.None) return true;
-            return trackerActive || enemyState == ThreatBoard.EnemyStateOf(t);
+            byte es = ThreatBoard.EnemyStateOf(t);
+            return trackerActive || enemyState == es || EnemySet.Has(allEnemies, es);
         }
 
         public static string KindName(MarkerKind k)
@@ -950,8 +994,27 @@ namespace WTTG2MP.Core.State
                 case MarkerKind.Cult: return "Cult";
                 case MarkerKind.DollMaker: return "Doll maker";
                 case MarkerKind.Breather: return "Breather";
+                case MarkerKind.Executioner: return "Executioner";
+                case MarkerKind.Kidnapper: return "Kidnapper";
+                case MarkerKind.Tanner: return "Tanner";
+                case MarkerKind.BombMaker: return "Bomb Maker";
+                case MarkerKind.NewNoir: return "New Noir";
+                case MarkerKind.Delfalco: return "Delfalco";
                 default: return k.ToString();
             }
+        }
+
+        /// <summary>Within this distance (m) of the world origin a figure is parked: the game's DeSpawn puts its figures there.</summary>
+        public const float ParkedRadius = 1f;
+
+        /// <summary>
+        /// A figure parked out of the building: at the origin (DeSpawn; the nearest modelled area, the floor 1 corridor, is
+        /// 4.4 m away and the lobby 7.7 m) or under every area (our puppets wait at y -100 / -500, the lowest area starts at
+        /// y -0.5). Such a point would clamp to floor 1 on the map (M6).
+        /// </summary>
+        public static bool IsParked(float x, float y, float z)
+        {
+            return y < -1f || x * x + y * y + z * z < ParkedRadius * ParkedRadius;
         }
 
         /// <summary>Adds a marker for a world point (nothing when the point is off the map).</summary>

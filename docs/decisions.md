@@ -3323,3 +3323,225 @@ every console, the Assistant, the director's summary and the rival panel read). 
   is false. `BuildingState.Summary()` and `GuardGuest.Send` redact the 5-digit keypad code from logs. `ViewLods`
   invalidates its cached `DistanceLOD` array on `SceneManager.sceneLoaded` / `sceneUnloaded` as well as `Engage` and
   `ViewOff`.
+
+### R165. WTTG2+ P2 enemy adapter foundation and Executioner sync (31 Dec 2026)
+- **Shared enemy adapter & lifecycle state (plus-plan 4.2, 4.3, protocol 1.18).** `IPlusEnemyAdapter` and
+  `PlusEnemyRegistry` (`Game/Mirror/Threats/PlusEnemies.cs`) establish the four-job contract for WTTG2+ enemies
+  (guest hold-back, lifecycle state, figures + moving spatial audio/cues, and host polled events + watchdog backing),
+  remaining completely inert on the original game. `EnemyStates` / `EnemyStatesMsg` (`MsgType.EnemyStates = 0x2D`,
+  `Core/State/EnemyLifecycle.cs`) carries per-enemy `EnemyPhase` (`Absent`, `Waiting`, `Released`, `Visiting`,
+  `Removed`), active `ThreatStep`, and remaining timer seconds (`EnemyStatesSender` sends full on Ready/resume,
+  immediately on discrete phase/step changes, and at most once a second while timers tick).
+- **ThreatKind / ThreatStep extension & backwards compatibility.** `ThreatKind` adds WTTG2+ enemies (`BombMaker`..`NewNoir`,
+  6..11) and `ThreatStep` adds Executioner's steps (`50..57`). `EnemySet.PlusTracked` gates which WTTG2+ enemies
+  `ThreatTracker.Reconcile` tracks (currently `Executioner`), while untracked P2 enemies keep their P0 mutex log lines.
+  `ProtocolInfo.ProtoMinor` rises to `18` (`PlusEnemiesMinor = 18`) without raising `RequiredGuestMinor`: pre-1.18
+  guests remain playable because the host gates `EnemyStates`, non-Kill plus `ThreatEvent` / `ThreatSnapshot` entries,
+  and `Plus*` dynamic actors on `GuestProtoMinor >= PlusEnemiesMinor` (and maps plus `Kill` killers to `ThreatKind.None`
+  for pre-1.18 guests). `OperatorGuest.LogWorldChanges` skips `EnemySet.PlusTracked` when connected to a 1.18+ host (or
+  solo) so the operator's log does not duplicate `ThreatEvent` entries.
+- **Dynamic prefab puppets and moving hallway sound.** Because WTTG2+'s Executioner instantiates `ExecutionerPrefab` on
+  demand (`WalkingEXE` during patrol, `EXEManager.SpawnMesh` for kills) and moves an `AudioHubObject` along floor 8
+  (`EXEAHOManager`), `ExecutionerAdapter` registers three permanent `ActorRegistry` slots (`PlusExeWalk`, `PlusExeKill`,
+  `PlusExeSound`): on the host they bind dynamically to the live instances (`RefreshDynamicHostActors`), and on the guest
+  `PlusExeWalk` / `PlusExeKill` drive inert `ExecutionerPrefab` puppets (colliders and `MonoBehaviour`s disabled, root
+  motion off, renderers hidden when `PartCount == 0` with animator parameters reset on despawn) while `PlusExeSound`
+  drives a passive `AudioHubObject` that plays spatial `hallDoorOpenClose` and `whistlingReverb` cues in Operator,
+  Director, and Guard modes (and stops immediately when the host destroys `EXEAHOManager`). 2D jump/punch cues play only
+  in console view and never duplicate in solo mode.
+- **Building map & Theme palette.** `MarkerKind.Executioner` (`X`, mapped to `Palette.SlotDanger` so `Palette.Slots`
+  keeps its 40 original slots unchanged and the marker stays distinct from the elevator's `E`) shows visible Executioner figures on the building map using `WorldState.AllEnemies`,
+  and the map legend adds `executioner` only when `GameCompat.Plus` is true.
+
+### R166. WTTG2+ P2 Kidnapper sync (31 Dec 2026)
+- **Adapter & lifecycle (`KidnapperAdapter`, `KidnapperPatches`).** Registered in `PlusEnemyRegistry` alongside
+  Executioner under protocol 1.18 (`EnemySet.PlusTracked` adds `Kidnapper`, `ThreatStep` adds `60..67`, `MarkerKind.Kidnapper`
+  uses letter `K` and `Palette.SlotWarn`). Lifecycle reads `Absent` on Casual or when WTTG2+'s Halloween event is active,
+  `Removed` via `TarotVengeance.Killed`, `Visiting` when `ENEMY_STATE.KIDNAPPER`, `KidnapperTime` or `CanDoom` is active,
+  `Released` with remaining timer from `kidnapperWindow` / `kidnapperTimeStamp`, and `Waiting` before the first key.
+- **Pre-spawned figure and moving hallway footsteps.** Unlike Executioner, `KidnapperManager.Awake` instantiates
+  `KidnapperNewBehaviour.Ins` and `KidnapperManager.Start` creates `theAho`/`myAho` on both PCs, so `KidnapperAdapter`
+  binds `PlusKidnapper` (pose, renderers, `myHelperLight`, animator) and `PlusKidnapperSound` (`theAho` moving from
+  `stairwayVector` to `elevatorVector` during blackout walks) directly without spawning extra prefabs. Host hooks cover
+  power-event arming, lights-check pass/fail (`Jumps_PCJump`, `Jumps_POKI`), unstaging, and PC/door jumps while host
+  polling catches `CanDoom` and `LeftHiding` transitions inside timer callbacks. On the guest, `KidnapperBlackoutWalk`
+  plays `TheSource` and drives 20 timed footsteps at 1 s intervals starting 5 s in (paused while `HostPaused`, cut
+  immediately on `KidnapperSpotted`, `NothingHere`, `End`, `Kill`, `Flags == 0`, or disconnect via `StopAudio`).
+  Guest kill-switch skips `KidnapperNewBehaviour.{AddJump, AddOutsideJump, ExecPCAnimation, ExecOutsideAnimation, PunchPlayer}`
+  and `KidnapperManager.{Update, ReleaseKidnapper, AddKidnapperPowerEvent, ExecutePowerOffEvent, Jumps_PCJump, Jumps_PIKO, Jumps_POKI}`.
+
+### R167. WTTG2+ P2 Tanner sync (31 Dec 2026)
+- **Adapter & lifecycle (`TannerAdapter`, `TannerPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `Tanner`, `ThreatStep` adds `70..79`, `MarkerKind.Tanner` uses letter `T` and
+  `Palette.SlotCaution`). `ThreatBoard.PlusBanner` gains a `ThreatTracker` overload so `OperatorGuest` reads all tracked
+  WTTG2+ enemy steps without growing parameter lists. Lifecycle reads `Absent` on Casual, `Removed` via
+  `TarotVengeance.Killed`, `Visiting` when `TannerManager.IsActive` or `ENEMY_STATE.TANNER` is set, `Released` with
+  remaining timer from `fireWindow` / `fireTimeStamp`, and `Waiting` before the DOS-coin spend threshold or Tarot Caller.
+- **Dual rig / AnimatorController swap and syringe.** `TannerBehaviour` swaps between its Normal rig (`OriginalTanner` /
+  `OriginalAC` / `TannerHeadLight`) and Custom rig (`CustomTanner` / `CustomAC` / `CustomTannerHeadLight`, used for window
+  visits and peephole scares). `PlusTanner` carries `TannerIsCustom` in `ActorState.Flags` bit 0 (so `ApplyGuestFlags`
+  invokes `SwitchToCustom` / `SwitchToNormal` and refreshes cached animator parameters before `ActorRegistry.Apply` replays
+  the new controller's state) and `processingFootSteps` in bit 1 (driving `ToggleFootSteps` on the guest, stopped on
+  disconnect/end via `StopAudio`). `PlusTannerSyringe` mirrors the child `syringe` local pose and `syringeAC` animator.
+  Spatial cues play `WindowKnockSFX`, `laughSFX`, and `havingFunSFX` on `TannerBehaviour.voiceHub`; console-view cues play
+  `JumpSFX` and `NeedleSFX`. Guest kill-switch skips all scheduling, visit and kill entry points on `TannerManager` and
+  `TannerBehaviour`.
+
+### R168. WTTG2+ P2 Bomb Maker sync (31 Dec 2026)
+- **Adapter & lifecycle (`BombMakerAdapter`, `BombMakerPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `BombMaker`, `ThreatStep` adds `80..90`, `MarkerKind.BombMaker` uses letter `M` and
+  `Palette.SlotAccent`). Lifecycle reads `Absent` on Casual, `Removed` via `TarotVengeance.Killed`, `Visiting` when
+  `ENEMY_STATE.BOMB_MAKER` is held (desk presence or ambush), `Released` with sulphur timer when `IsBombMakerActive` is
+  true, and `Waiting` before visiting his site.
+- **Four dynamic prefab puppets with bone SubPoses and suit colour.** Bomb Maker instantiates four separate DOTween-animated
+  prefabs (`BombMakerPresence`, `BombMakerPCKill`, `BombMakerApartmentJump`, `BombMakerHallwayJump`). `BombMakerAdapter`
+  mirrors them via `PlusBmPresence`, `PlusBmPcKill`, `PlusBmAptKill`, and `PlusBmHallKill`, passing their animated child
+  bones (`ArmBM`, `BMNeck`/`BMShoulder`, `shoulderBM`, `elbowBM`) as `ActorDef.Subs` and applying
+  `BombMakerRecolorer.chosenMat` to `SuitGEO01` on each guest puppet so Normal/1337 (blue) and Nightmare (red) match.
+- **Ambient/sulphur warnings and audio cues.** Non-visiting events (sulphur taken, keypad delay, apartment laugh, distant
+  explosions 1/2, and kill gunshot) use `ThreatPhase.Warning` with a `ThreatStep` (`ThreatBoard.Describe` resolves
+  step-bearing warnings via `ThreatText.Step`) so they log and replay spatial cues on `BombMakerManager`'s `packageHub`,
+  `explosionHub1`, and `explosionHub2` without falsely marking Bomb Maker as visiting. `ThreatCues.Play` and
+  `IPlusEnemyAdapter.PlayCue` now forward `ThreatEventMsg.Detail` so explosion hub 1 vs 2 matches the host. Guest
+  kill-switch skips all scheduling, presence, sulphur and kill entry points on `BombMakerManager`,
+  `BombMakerDeskPresence`, `BombMakerDeskJumper`, and `BombMakerBehaviour`.
+
+### R169. WTTG2+ P2 New Noir pair sync (31 Dec 2026)
+- **Adapter & lifecycle (`NewNoirAdapter`, `NewNoirPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `NewNoir`, `ThreatStep` adds `100..108`, `MarkerKind.NewNoir` uses letter `N` and
+  `Palette.SlotOsd`). Lifecycle reads `Absent` on Casual, `Visiting` when `ENEMY_STATE.NEWNOIR` is held, and
+  `Waiting` otherwise (the pair has no countdown timer and no `TarotVengeance` entry).
+- **Pre-spawned pair, hammer toggle, voice commands and kill attribution.** Both `FemaleNoirBehavior.Ins` and
+  `MaleNoirBehavior.Ins` are pre-spawned by `TheCloud` on both PCs, so `NewNoirAdapter` binds `PlusNewNoirFemale`
+  (carrying `hammer.activeSelf` in `ActorState.Flags` bit 0) and `PlusNewNoirMale` directly. Host hooks cover alley and
+  floor-8 spawns, minigame start (`BeginMinigame`), head tilt, too-close/behind jumps, and Male Noir's door ambush and
+  kills, while host polling detects `dontMove` start and clean survival end inside `PlayerRotated`'s timer callbacks.
+  Spatial voice cues (`ComeCloser`, `DontMove`, `NotThatClose`, `Boo`) play on `FemaleNoirBehavior.myAho`; console-view
+  scares play `JumpHit4` and `MaleNoirJump`. Because both Noirs call `UIManager.TriggerGameOver("KILLED")` like the
+  original Cult, `ThreatGuards.GameOverPrefix` attributes `"KILLED"` to `ThreatKind.NewNoir` when `ENEMY_STATE.NEWNOIR`
+  is active without `ENEMY_STATE.CULT`. Guest kill-switch skips `FemaleNoirBehavior.Update` and all visit/kill entry points
+  on both behaviours.
+
+### R170. WTTG2+ P2 Delfalco sync (31 Dec 2026)
+- **Adapter & lifecycle (`DelfalcoAdapter`, `DelfalcoPatches`).** Registered in `PlusEnemyRegistry` under protocol 1.18
+  (`EnemySet.PlusTracked` adds `Delfalco`, completing all six WTTG2+ `ENEMY_STATE` values; `ThreatStep` adds `110..120`;
+  `MarkerKind.Delfalco` uses letter `F` and `Palette.SlotRec`). Lifecycle reads `Absent` on Casual, `Removed` via
+  `TarotVengeance.Killed`, `Visiting` while active/chasing/patrolling/camera-trapped, `Released` with remaining
+  `shortFireWindow` or `fireWindow`, and `Waiting` before visiting his site.
+- **Pre-spawned figure, footsteps, cues and kill attribution.** `DelfalcoBehaviour.Ins` is pre-spawned by `TheCloud` on
+  both PCs (alongside `CustomElevatorManager`), so `DelfalcoAdapter` binds `PlusDelfalco` directly (pose, body/saw
+  renderers, `helperLight`, Animator bools, and `DelfalcoFootstepController.running` / `dismissFootsteps` via
+  `ActorState.Flags` bits 0-1 so replayed animation footstep events match walk/run/quiet state). Host hooks cover
+  stairwell traps, elevator chase, hallway camera trap, alley patrol and chase, apartment whistle/search/exit, despawn,
+  and chase/behind/door kills; spatial cues replay whistles and chase voice lines on `myAho`/`alleywayCueAHO`, and
+  console-view cues replay jump audio. `ThreatText.KillerOf` maps `"YOU WERE CAUGHT"` and `"YOU WERE FOUND"` to
+  `ThreatKind.Delfalco`. Guest kill-switch skips `Update` and all door, trigger, patrol, chase and kill entry points on
+  `DelfalcoBehaviour` while leaving `Awake` intact so `CustomElevatorManager` and `DelfalcoBehaviour.Ins` exist on the
+  guest.
+
+### R171. WTTG2+ P2 Breather by phone and Lucas's laser sync (31 Dec 2026)
+- **Shared-state mirror (`PhoneLaserMirror`, `PhoneLaserPatches`).** Neither the apartment phone (`PhoneManager` /
+  `PhoneBehaviour`, sharing `ENEMY_STATE.BREATHER`) nor Lucas's laser (`LucasLaserManager`, sharing `ENEMY_STATE.HITMAN`)
+  defines its own `ENEMY_STATE`, so `PhoneLaserMirror` plugs into `PlusEnemyRegistry` without adding synthetic
+  `EnemyLifecycleEntry` rows. `ThreatStep` adds `130..135` for phone calls and jumpscares and `140..142` for Lucas's laser;
+  `ThreatTracker.IsPlusStep` gates them for pre-1.18 guests in `OperatorHost` and routes their cues in `ThreatCues`.
+  `ThreatBoard.Banner` overrides the Hitman banner during laser sweep/kill, and `ThreatBoard.PlusBanner` refines the
+  Breather banner for ringing/answered phone calls when the hacker is not at the dead drop.
+- **Phone, Breather jumpscares and laser actors.** `PlusPhone` mirrors `PhoneBehaviour.pHONE_mODE` in `ActorState.Flags`
+  so the guest updates the phone screen/call/clock holders, materials and ringing emission pulse, while `PhoneLaserMirror`
+  replays spatial vibrate/ring loops, answer/breathing and hangup sounds on `PhoneBehaviour.myAHO`.
+  `PlusBreatherNightNight` mirrors the pre-spawned `BreatherNightNightTrigger` pose and active jumpscare child;
+  `PlusBreatherFloor8` binds dynamically to `BreatherFloor8Trigger` on the host and drives an inert `Floor8Breather`
+  puppet on the guest (both map to `MarkerKind.Breather`). `PlusLucasLaser` mirrors `LucasLaserManager.myLaser` pose,
+  visibility and kill-extension Z scale via `ActorState.Flags` bits 0-1, with colliders and `LucasLaserTrigger` disabled
+  on the guest; console-view cues replay `breather_hearyou`, `JumpHit7` + `breather_nightnight`, and `booooom`. Guest
+  kill-switch skips all scheduling, click, call, jumpscare and laser methods on `PhoneManager`, `PhoneBehaviour`,
+  `BreatherNightNightJumper`, `BreatherFloor8Trigger` and `LucasLaserManager`.
+- **P2 complete (code).** All seven steps of P2 (R165-R171) are built and verified against both the original game and
+  WTTG2+ builds/hook tables; two-player in-game playtesting remains.
+
+### R172. WTTG2+ backed threats survive a missing enemy mutex (31 Dec 2026)
+- **Problem.** `ThreatTracker.Reconcile` ends a running tracked threat whose `ENEMY_STATE` bit has been missing from the
+  mutex for `ReconcileAfter`. WTTG2+ holds some visits without the mutex: Delfalco's hallway camera trap
+  (`DelfalcoBehaviour` never sets `ENEMY_STATE.DELFALCO` for it; it ends with `CamsClosed` -> `DeSpawn`) and Lucas's
+  laser sweep (`LucasLaserManager` runs after the hitman's mutex is dropped). The operator saw them end about 2 s after
+  they started.
+- **Decision.** `Reconcile` takes an extra `backedKinds` set (`ThreatTracker.KindBit`). A running backed threat is not
+  ended for a missing mutex; it ends through its own End event, or by reconcile once the backing goes away. A mutex
+  still starts a threat as before, and the old overloads pass no backing. The host computes the set each frame in
+  `PlusEnemyRegistry.ReconcileBacked` from the same game flags the adapters read: `DelfalcoAdapter.CamTrapShown`
+  (`stagedCamsTrap` and `hasAppearedOnCams` with Delfalco away from his parking spot at the origin, because
+  `hasAppearedOnCams` is never reset) and `LucasLaserManager.laserActive`. It is always empty on the original game.
+- **Lifecycle.** `DelfalcoAdapter.ReadState` reports the camera trap as `Visiting` under the same condition, not just
+  while `stagedCamsTrap` is set: that flag is on long before the hacker opens the cameras, while Delfalco is still parked.
+
+### R173. WTTG2+ Bomb Maker keypad delay is read from the retry window (31 Dec 2026)
+- **Problem.** The host reported "keypad delayed the Bomb Maker" whenever a sulphur check took nothing while the stock
+  was empty and the keypad locked. `BombMakerManager.triggerSulphurTimesUp` also gives up for other reasons: Casual,
+  `TarotVengeance.Killed`, another enemy or a lock, power off or a hack (40 s retry), and the dead drop (10 s retry).
+- **Decision.** The postfix reports the keypad delay only when the call wrote a new `sulphurTimeStamp` with a
+  `sulphurWindow` of at least 100 s. Only the locked-keypad branch re-arms the timer with a window that long
+  (120-150 s); the other retries are shorter, and the early exits leave both fields alone. The sulphur-taken warning
+  still comes first, because the cool-down set after a take can also be long.
+
+### R174. WTTG2+ guest hallway audio stops on a falling sound bit (31 Dec 2026)
+- **Problem.** The Executioner and Kidnapper guest hallway hubs stopped their audio whenever the latest actor flags had
+  bit 0 clear. A cue that arrived before the `ActorsMsg` raising the bit was cut on the same frame, and the Executioner
+  killed its clips on every frame of the night while idle. A normal Kidnapper End also killed the `NothingHere` line
+  that the host queues just before it.
+- **Decision.** Each adapter keeps the last applied bit (cleared in `OnWorldReset`) and stops its audio only when the
+  bit falls from set to clear. The Kidnapper keeps `NothingHere` playing on End and when the bit falls; a kill, a
+  spotted or jump cut, and `StopAudio` still silence it.
+
+### R175. WTTG2+ P2 review: parked figures, original-game cues, host cost, laser end (31 Dec 2026)
+- **Parked figures off the map.** The game's `DeSpawn` parks figures at the world origin (Delfalco, the New Noir
+  pair), and our guest puppets wait at y -100 / -500. `BuildingModel.FloorOf` clamps such heights to floor 1, so the
+  operator map showed phantom floor 1 markers. `MapMarkers.IsParked` (within 1 m of the origin, or below y -1) drops
+  them. No modelled area comes near: the floor 1 corridor is 4.4 m from the origin, the lobby 7.7 m, and every area
+  starts at y -0.5 or higher (Core tests check this).
+- **Original-game cues unchanged.** The R165 cue gate (none in the solo test, cues for the Guard guest too) applies only
+  on WTTG2+. The original game plays the cues as before: whenever the operator console is engaged.
+- **Host cost.** Scene searches for unbound WTTG2+ figures (`FindObjectOfType` for `WalkingEXE` and the four Bomb Maker
+  jump prefabs) run at most 5 times a second (`PlusEnemyRegistry.SearchDue`). The gate re-arms while the enemy is not
+  visiting, so the first frame of a visit still searches at once. The bindings are refreshed only with a guest
+  connected, and the lifecycle is read only for a ready guest or the solo console. `TarotVengeance.Killed` gets an
+  argument array built once.
+- **Laser end.** `DespawnLucasLaser` ends the hitman's visit through `HitManManager.LaserDespawned`, which drops the
+  mutex. The host sends Hitman End right after `HitmanLaserGone`. `laserActive` is already false then (R172), so this
+  End replaces the later reconcile End instead of adding a second one. The guest plays the stairway jump's `JumpHit7`
+  and `wttg1_laugh` for `BreatherFloor8Jump` in console view.
+- **Watchdog (superseded by R176).** Originally kept WTTG2+ holds other than the doll maker's backed (R146); R176 later
+  narrowed this so tracked P2 enemies answer for themselves through their adapters' `Backing`.
+- **Bomb Maker bullet and mouth.** WTTG2+ shows them with `SetActive`, the guest puppet only gets `Renderer.enabled`.
+  The guest puppet starts every script-free object above a renderer active, with the renderer off, so the host's
+  enabled-and-active bit shows them.
+- **Floor 8 Breather puppet.** Its trigger's `Awake` runs on activation even with the behaviour off (an inactive parent
+  would only delay it), so the guest puts the previous `BreatherFloor8Trigger.me` back right after the spawn. The
+  Executioner and Bomb Maker puppets need no such step: their prefabs' scripts have no `Awake`, `OnEnable` or `Start`.
+- **Guest scene edits undone.** The guest turns off the real laser's behaviours and colliders and the root motion of
+  pre-spawned enemy animators. `GuestSceneEdits` records each first original value, and the registry's world reset
+  puts them back and forgets them.
+
+### R176. WTTG2+ watchdog judges the tracked P2 enemies (31 Dec 2026)
+- **Problem.** `ThreatHold.Backing` turned an unbacked WTTG2+ hold into "WTTG2+ (state)", and the Bomb Maker, New Noir
+  and Delfalco adapters fell back to "the enemy state is held", which is always true when the watchdog probes that state.
+  A stuck visit of these enemies was never released.
+- **Decision.** For an enemy with a P2 adapter, the adapter's `Backing` is the answer, and null means unbacked. WTTG2+
+  states without an adapter stay backed (R146). The fallbacks now read what the enemy is actually doing while no figure
+  is out: the Bomb Maker's own power lock (held by the desk presence and the ambush until they end), New Noir's power-on
+  visit flag on `PowerBehaviour` and the female's behind-jump flags, and Delfalco's chase, patrol, trap, alley and kill
+  flags. A failed check counts as backed, so an error never releases a hold.
+- This also makes the Executioner, Tanner and Kidnapper adapters' `Backing` count; they already read their managers' state.
+- The watchdog still releases only after a hold stays unbacked for its whole limit, and any backed probe restarts it.
+- On WTTG2+, `ThreatHold.Backing` probes every active bit in `GameCompat.Enemies` so a hold is only released when no
+  concurrently active enemy is backed. Because `ThreatHold.BackingFor` still falls back to backed for states without a
+  P2 adapter (original-game states other than the Doll Maker, such as Hitman or Breather, and any unknown WTTG2+ state,
+  R146), a concurrent hold of one of those states also blocks releasing a stuck tracked P2 enemy until it clears.
+- `ThreatHold.Release` keeps `DataManager.LockSave` if another enemy bit remains (and scopes the Doll Maker PC-event
+  unhook to `held == DOLL_MAKER`), while `OperatorHost.Watch` scopes its `ThreatPhase.End` messages to the released
+  enemy so concurrent threats are not disturbed (`ThreatWatchdog.KeepSaveLock`, `CanClearDeferredSaveLock`,
+  `ShouldEndThreat`). Because several WTTG2+ enemies (New Noir, Delfalco, Kidnapper, Executioner) never clear
+  `DataManager.LockSave` at visit end, when `Release` keeps a true save lock the host sets `saveUnlockPending` (reset on
+  world reset) and clears `DataManager.LockSave` in the watchdog's idle/no-lock-out path once `GameCompat.Enemies == 0`
+  and the enemy state is idle (not `LOCKED`).
+

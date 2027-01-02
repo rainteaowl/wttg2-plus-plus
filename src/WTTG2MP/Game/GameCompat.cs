@@ -320,6 +320,20 @@ namespace WTTG2MP.Game
 
         static object Occasion(string name) { return Enum.Parse(Game.GetType("STATE_LOCK_OCCASION"), name); }
 
+        static readonly FieldInfo PowerLockPool = PowerStateType != null ? AccessTools.Field(PowerStateType, "_powerStateStackPool") : null;
+
+        /// <summary>WTTG2+: the power lock named after <paramref name="who"/> is held (false on the original game).</summary>
+        public static bool PowerLockedBy(ENEMY_STATE who)
+        {
+            if (!Plus || PowerLockPool == null) return false;
+            var pool = PowerLockPool.GetValue(null) as System.Collections.IDictionary;
+            if (pool == null) return false;
+            object key;
+            try { key = Occasion(who.ToString()); }
+            catch (ArgumentException) { return false; }
+            return pool.Contains(key) && pool[key] is bool && (bool)pool[key];
+        }
+
         // ---- the shop ----
 
         static readonly Func<HARDWARE_PRODUCTS, int> VanillaCount = Plus ? null

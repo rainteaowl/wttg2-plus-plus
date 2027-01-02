@@ -22,12 +22,12 @@ namespace WTTG2MP.Game.Mirror.Threats
         public static int Played { get; private set; }
         public static string Last { get; private set; }
 
-        public static void Play(ThreatKind kind, ThreatPhase phase, ThreatStep step)
+        public static void Play(ThreatKind kind, ThreatPhase phase, ThreatStep step, bool consoleView = true, string detail = null)
         {
             try
             {
                 Replay.Begin();
-                string cue = Do(kind, phase, step);
+                string cue = Do(kind, phase, step, detail, consoleView);
                 if (cue == null) return;
                 Played++;
                 Last = cue;
@@ -43,8 +43,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
-        static string Do(ThreatKind kind, ThreatPhase phase, ThreatStep step)
+        static string Do(ThreatKind kind, ThreatPhase phase, ThreatStep step, string detail, bool consoleView)
         {
+            if (ThreatTracker.IsPlus(kind) || (GameCompat.Plus && ThreatTracker.IsPlusStep(step)))
+                return PlusEnemyRegistry.PlayCue(kind, phase, step, detail, consoleView);
             if (kind == ThreatKind.Hitman && step == ThreatStep.HitmanLockPick)
             {
                 DoorTrigger d = LookUp.Doors != null ? LookUp.Doors.MainDoor : null;
@@ -54,6 +56,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             if (kind == ThreatKind.DollMaker)
             {
+                if (!consoleView) return null;
                 DollMakerManager m = EnemyManager.DollMakerManager;
                 AudioFileDefinition music = m != null ? DollMakerMusic(m) : null;
                 if (music == null || GameManager.AudioSlinger == null) return null;
@@ -71,10 +74,11 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             if (kind == ThreatKind.Breather)
             {
+                bool stoppedPhone = GameCompat.Plus && (phase == ThreatPhase.End || phase == ThreatPhase.Kill) && PhoneLaserMirror.StopPhoneAudio();
                 BreatherBehaviour b = BreatherBehaviour.Ins;
                 AudioHubObject hub = b != null ? BreatherVoice(b) : null;
                 AudioFileDefinition breath = b != null ? Breathing(b) : null;
-                if (hub == null || breath == null) return null;
+                if (hub == null || breath == null) return stoppedPhone ? "phone quiet" : null;
                 if (step == ThreatStep.BreatherAtDoor)
                 {
                     hub.PlaySound(breath);
@@ -83,8 +87,9 @@ namespace WTTG2MP.Game.Mirror.Threats
                 if (step == ThreatStep.BreatherWalksAway || phase == ThreatPhase.End)
                 {
                     hub.KillSound(breath.AudioClip);
-                    return "breathing off";
+                    return stoppedPhone ? "phone quiet" : "breathing off";
                 }
+                if (stoppedPhone) return "phone quiet";
             }
             return null;
         }

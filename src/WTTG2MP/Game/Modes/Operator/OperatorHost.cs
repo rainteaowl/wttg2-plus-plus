@@ -36,6 +36,7 @@ namespace WTTG2MP.Game.Modes.Operator
         readonly ThreatTracker threats = new ThreatTracker();
         readonly ThreatWatchdog watchdog = new ThreatWatchdog();
         float watchdogNext;
+        bool saveUnlockPending;
         readonly PcIntelHost pc = new PcIntelHost();
         readonly List<ThreatEvent> reconciled = new List<ThreatEvent>();
         bool needThreatSnapshot = true;
@@ -96,8 +97,11 @@ namespace WTTG2MP.Game.Modes.Operator
                     trips.Clear();
                     lightLabels.Clear();
                     threats.Reset();
+                    watchdog.Reset();
+                    saveUnlockPending = false;
                     pc.Reset();
                     needThreatSnapshot = true;
+                    Mirror.Threats.PlusEnemyRegistry.ResetHostEvents();
                 }
                 OperatorFeed.Clear();
                 AnswerAll(s, RequestReason.NotLive);
@@ -107,6 +111,7 @@ namespace WTTG2MP.Game.Modes.Operator
             {
                 wasLive = true;
                 policeWarningAt = -1000f;
+                saveUnlockPending = false;
                 OperatorFeed.Clear();
             }
             if (lightLabels.Count != sync.Objects.Lights.Count) lightLabels = Rooms.LightLabels(sync.Objects.Lights);
@@ -120,9 +125,10 @@ namespace WTTG2MP.Game.Modes.Operator
             // mode A (M6): the guard gets the threat events too (the host's death ends the guard's game; the guard-down console's log)
             bool threatSend = feedMode && guestReady;
             if (threatSend && needThreatSnapshot) SendThreatSnapshot(s);
+            Mirror.Threats.PlusEnemyRegistry.PollHostEvents();
             while (OperatorFeed.Threats.Count > 0) Report(s, OperatorFeed.Threats.Dequeue(), threatSend);
             reconciled.Clear();
-            threats.Reconcile(sync.Current.EnemyState, sync.Current.MoreEnemies, MpSession.Now, reconciled);
+            threats.Reconcile(sync.Current.EnemyState, sync.Current.MoreEnemies, Mirror.Threats.PlusEnemyRegistry.ReconcileBacked(), MpSession.Now, reconciled);
             foreach (ThreatEvent e in reconciled) Send(s, e, threatSend, "reconciled with the enemy mutex");
             if (reconciled.Count > 0) watchdog.Progress(MpSession.Now);
             if (Time.realtimeSinceStartup >= watchdogNext)
@@ -168,6 +174,15 @@ namespace WTTG2MP.Game.Modes.Operator
             if ((enemy == ThreatBoard.EnemyIdle || enemy == ThreatBoard.EnemyLocked) && !lockedOut)
             {
                 watchdog.Reset();
+                if (ThreatWatchdog.CanClearDeferredSaveLock(saveUnlockPending, enemy, lockedOut, GameCompat.Enemies))
+                {
+                    saveUnlockPending = false;
+                    if (DataManager.LockSave)
+                    {
+                        DataManager.LockSave = false;
+                        MpLog.Info("threat watchdog: cleared deferred save lock");
+                    }
+                }
                 return;
             }
             // The probes (FindObjectsOfType per figure type) run only once a hold has lasted a while (review camfix L-7): until
@@ -176,12 +191,17 @@ namespace WTTG2MP.Game.Modes.Operator
             if (probe) LastBacking = ThreatHold.Backing(GameCompat.EnemyState) ?? "nothing";
             bool backed = probe && LastBacking != "nothing";
             if (!watchdog.Stale(enemy, lockedOut, backed, false, MpSession.Now)) return;
-            string what = ThreatHold.Release();
+            ENEMY_STATE held = GameCompat.EnemyState;
+            bool keptSaveLock;
+            string what = ThreatHold.Release(out keptSaveLock);
+            if (keptSaveLock) saveUnlockPending = true;
+            else if (!ThreatWatchdog.KeepSaveLock(GameCompat.Plus, GameCompat.Enemies)) saveUnlockPending = false;
             WatchdogReleases++;
             watchdog.Reset();
             MpLog.Warn("threat watchdog: nothing of the threat in the world and nothing waiting for " + watchdog.Limit.ToString("0") + " s; released " + what);
             foreach (ThreatStatus t in threats.Snapshot())
             {
+                if (!ThreatWatchdog.ShouldEndThreat(GameCompat.Plus, (byte)held, t.Kind)) continue;
                 var e = new ThreatEvent { Kind = t.Kind, Phase = ThreatPhase.End };
                 if (threats.Apply(e.Kind, e.Phase, ThreatStep.None, null)) Send(s, e, send, "released by the threat watchdog");
             }
@@ -196,17 +216,24 @@ namespace WTTG2MP.Game.Modes.Operator
             Send(s, e, send, null);
         }
 
+        static ushort EffectiveGuestMinor(MpSession s)
+        {
+            return s.Solo ? ProtocolInfo.ProtoMinor : (s.Host != null ? s.Host.GuestProtoMinor : (ushort)0);
+        }
+
         void Send(MpSession s, ThreatEvent e, bool send, string why)
         {
             MpLog.Info("threat event: " + e.Kind + " " + e.Phase + (e.Step != ThreatStep.None ? " " + e.Step : "")
                 + (string.IsNullOrEmpty(e.Detail) ? "" : " (" + e.Detail + ")") + (why != null ? " - " + why : ""));
-            if (send && s.Host.Send(new ThreatEventMsg { Kind = e.Kind, Phase = e.Phase, Step = e.Step, Detail = e.Detail ?? "" })) ThreatEventsSent++;
+            if (!send) return;
+            ThreatEvent wire;
+            if (!ThreatWire.ForGuest(e, EffectiveGuestMinor(s), out wire)) return;
+            if (s.Host.Send(new ThreatEventMsg { Kind = wire.Kind, Phase = wire.Phase, Step = wire.Step, Detail = wire.Detail ?? "" })) ThreatEventsSent++;
         }
 
         void SendThreatSnapshot(MpSession s)
         {
-            var m = new ThreatSnapshotMsg { HostDied = threats.HostDied, Killer = threats.Killer, Reason = threats.KillReason ?? "" };
-            m.Running.AddRange(threats.Snapshot());
+            ThreatSnapshotMsg m = ThreatWire.SnapshotForGuest(threats, EffectiveGuestMinor(s));
             if (!s.Host.Send(m)) return;
             needThreatSnapshot = false;
             ThreatSnapshotsSent++;

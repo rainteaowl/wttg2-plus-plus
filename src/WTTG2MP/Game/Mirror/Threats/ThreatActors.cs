@@ -18,11 +18,13 @@ namespace WTTG2MP.Game.Mirror.Threats
         readonly ActorRegistry registry = new ActorRegistry();
         readonly ActorSyncSender sender = new ActorSyncSender();
         readonly List<ActorState> states = new List<ActorState>();
+        readonly List<ActorState> wireStates = new List<ActorState>();
         bool wasLive;
         bool readyInThisWorld;
         float liveSince;
         bool rescanned;
         ENEMY_STATE lastEnemy;
+        uint lastEnemies;
 
         public ActorRegistry Registry { get { return registry; } }
         public ActorSyncSender Sender { get { return sender; } }
@@ -51,7 +53,9 @@ namespace WTTG2MP.Game.Mirror.Threats
                     readyInThisWorld = false;
                     registry.Clear();
                     states.Clear();
+                    wireStates.Clear();
                     sender.Reset();
+                    PlusEnemyRegistry.ResetWorld();
                 }
                 return;
             }
@@ -61,22 +65,35 @@ namespace WTTG2MP.Game.Mirror.Threats
                 liveSince = Time.realtimeSinceStartup;
                 rescanned = false;
                 lastEnemy = GameCompat.EnemyState;
-                registry.Scan();
+                lastEnemies = GameCompat.Enemies;
+                registry.Scan(true, true);
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
             }
-            else if ((!rescanned && Time.realtimeSinceStartup - liveSince > RescanAfter) || GameCompat.EnemyState != lastEnemy)
+            else if ((!rescanned && Time.realtimeSinceStartup - liveSince > RescanAfter)
+                || GameCompat.EnemyState != lastEnemy || GameCompat.Enemies != lastEnemies)
             {
                 // late additive loads once, and on every change of the enemy mutex (a pool may create an actor)
                 int before = registry.Count;
                 rescanned = true;
                 lastEnemy = GameCompat.EnemyState;
-                registry.Scan();
+                lastEnemies = GameCompat.Enemies;
+                registry.Scan(true, true);
                 if (registry.Count != before) MpLog.Info("enemy actors after rescan: " + registry.Count);
             }
+            // m3: the WTTG2+ figure bindings feed only the guest (and the solo console), not a host playing alone
+            if (s.Host.HasGuest) registry.RefreshDynamicHostActors();
             if (!s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
             registry.Read(states);
+            IList<ActorState> toSend = states;
+            if (GameCompat.Plus && !s.Solo && !ThreatWire.SupportsPlus(s.Host.GuestProtoMinor))
+            {
+                wireStates.Clear();
+                for (int i = 0; i < states.Count; i++)
+                    if (!ThreatWire.IsPlusActorId(states[i].Id)) wireStates.Add(states[i]);
+                toSend = wireStates;
+            }
             bool full = sender.NeedsFull;
-            int n = sender.Update(states, MpSession.Now, m => s.Host.Send(m));
+            int n = sender.Update(toSend, MpSession.Now, m => s.Host.Send(m));
             if (full && !sender.NeedsFull) MpLog.Info("sent the enemy actors: " + n + " (" + Visible() + " visible)");
         }
 
@@ -96,6 +113,7 @@ namespace WTTG2MP.Game.Mirror.Threats
     internal sealed class ThreatActorsGuest
     {
         const float RescanInterval = 2f;
+        const float SlowRescanInterval = 30f;
         const float WarnMissingAfter = 10f;
 
         readonly ActorRegistry registry = new ActorRegistry();
@@ -107,6 +125,11 @@ namespace WTTG2MP.Game.Mirror.Threats
         bool wasLive;
         bool active;
         float lastScan;
+        byte lastEnemy;
+        uint lastEnemies;
+        bool enemyChanged;
+        /// <summary>This live world is a guest mirror and its WTTG2+ guest actors were registered (B1: never elsewhere).</summary>
+        bool plusWorld;
 
         public ActorRegistry Registry { get { return registry; } }
         public ActorMirror Mirror { get { return mirror; } }
@@ -133,6 +156,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             applied.Clear();
             missingSince.Clear();
             warned.Clear();
+            lastEnemy = 0;
+            lastEnemies = 0u;
+            enemyChanged = false;
+            if (plusWorld) PlusEnemyRegistry.StopAudio();
         }
 
         public void Update(GuestMirror gm)
@@ -145,17 +172,46 @@ namespace WTTG2MP.Game.Mirror.Threats
                     wasLive = false;
                     registry.Clear();
                     Reset();
+                    if (plusWorld) PlusEnemyRegistry.ResetWorld();
+                    plusWorld = false;
                 }
                 return;
             }
             if (!wasLive)
             {
                 wasLive = true;
-                registry.Scan();
+                // The guest's WTTG2+ actors spawn puppets and make scene objects inert: only in a mirror world, never in the
+                // host's, a versus or a single-player world (there the scan stays read-only, as for the original game).
+                plusWorld = gm.MirrorWorld;
+                registry.Scan(false, plusWorld);
                 lastScan = Time.realtimeSinceStartup;
                 MpLog.Info("enemy actors: " + registry.Count + " (" + registry.Describe() + ")");
             }
+            else if (!plusWorld && gm.MirrorWorld)
+            {
+                // The world became a mirror after it went live: add its WTTG2+ guest actors now.
+                plusWorld = true;
+                registry.Scan(false, true);
+                lastScan = Time.realtimeSinceStartup;
+            }
             active = gm.MirrorWorld && mirror.HasFull;
+            if (active)
+            {
+                if (gm.Mirror.HasSnapshot)
+                {
+                    byte es = gm.Mirror.Target.EnemyState;
+                    uint all = gm.Mirror.Target.AllEnemies;
+                    if (es != lastEnemy || all != lastEnemies)
+                    {
+                        lastEnemy = es;
+                        lastEnemies = all;
+                        enemyChanged = true;
+                    }
+                }
+                MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
+                bool hostPaused = s != null && s.Guest != null && s.Guest.HostPaused;
+                PlusEnemyRegistry.TickGuest(hostPaused);
+            }
         }
 
         /// <summary>After the game's own updates and animation: the actors stand where the host has them.</summary>
@@ -165,6 +221,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             double now = MpSession.Now;
             float t = Time.realtimeSinceStartup;
             bool unknown = false;
+            bool warnedMissing = false;
             Replay.Begin();
             try
             {
@@ -173,13 +230,15 @@ namespace WTTG2MP.Game.Mirror.Threats
                     ActorDef d = registry.Get(kv.Key);
                     if (d == null)
                     {
-                        unknown = true;
                         if (!missingSince.ContainsKey(kv.Key)) missingSince[kv.Key] = t;
                         else if (t - missingSince[kv.Key] > WarnMissingAfter && warned.Add(kv.Key))
                             MpLog.Warn("the host's enemy actor " + kv.Key + " does not exist in this world; it stays invisible here");
+                        if (warned.Contains(kv.Key)) warnedMissing = true;
+                        else unknown = true;
                         continue;
                     }
                     missingSince.Remove(kv.Key);
+                    warned.Remove(kv.Key);
                     if (Taken(kv.Key))
                     {
                         applied.Remove(kv.Key); // applied again in full when the mirror has it back
@@ -203,10 +262,13 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 Replay.End();
             }
-            if (unknown && t - lastScan > RescanInterval)
+            bool rescan = (unknown && (enemyChanged || t - lastScan > RescanInterval))
+                || (warnedMissing && (enemyChanged || t - lastScan > SlowRescanInterval));
+            enemyChanged = false;
+            if (rescan)
             {
                 lastScan = t;
-                registry.Scan();
+                registry.Scan(false, plusWorld);
             }
         }
 

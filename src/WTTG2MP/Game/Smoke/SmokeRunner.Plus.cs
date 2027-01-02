@@ -130,6 +130,42 @@ namespace WTTG2MP.Game.Smoke
             report.Add("same_difficulty", s.Guest.HostDifficulty == GameDifficulty.Casual && GameCompat.Difficulty == GameDifficulty.Casual,
                 "host " + s.Guest.HostDifficulty + ", guest " + GameCompat.Difficulty);
             report.Add("same_date_events", s.Guest.HostEvents == GameCompat.Events, "host " + s.Guest.HostEvents + ", guest " + GameCompat.Events);
+            bool exeActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.ExecutionerAdapter.ActorWalkId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.ExecutionerAdapter.ActorKillId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.ExecutionerAdapter.ActorSoundId) != null;
+            report.Add("executioner_mirror_actors_registered", exeActorsOk, null);
+            bool kidActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.KidnapperAdapter.ActorFigureId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.KidnapperAdapter.ActorSoundId) != null;
+            report.Add("kidnapper_mirror_actors_registered", kidActorsOk, null);
+            bool tannerActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.TannerAdapter.ActorFigureId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.TannerAdapter.ActorSyringeId) != null;
+            report.Add("tanner_mirror_actors_registered", tannerActorsOk, null);
+            bool bmActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.BombMakerAdapter.ActorPresenceId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.BombMakerAdapter.ActorPcKillId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.BombMakerAdapter.ActorAptKillId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.BombMakerAdapter.ActorHallKillId) != null;
+            report.Add("bomb_maker_mirror_actors_registered", bmActorsOk, null);
+            bool noirActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.NewNoirAdapter.ActorFemaleId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.NewNoirAdapter.ActorMaleId) != null;
+            report.Add("new_noir_mirror_actors_registered", noirActorsOk, null);
+            bool delfActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.DelfalcoAdapter.ActorFigureId) != null;
+            report.Add("delfalco_mirror_actor_registered", delfActorsOk, null);
+            bool phoneLaserActorsOk = plugin.ActorsGuest != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorPhoneId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorNightNightId) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorFloor8Id) != null
+                && plugin.ActorsGuest.Registry.Get(Mirror.Threats.PhoneLaserMirror.ActorLaserId) != null;
+            report.Add("phone_laser_mirror_actors_registered", phoneLaserActorsOk, null);
+            bool enemyStatesOk = false;
+            IEnumerator esw = Wait(() => plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null, 15f, r => enemyStatesOk = r);
+            while (esw.MoveNext()) yield return null;
+            report.Add("enemy_states_received", enemyStatesOk, plugin.EnemyStatesGuest != null && plugin.EnemyStatesGuest.Target != null ? plugin.EnemyStatesGuest.Target.Summary() : "none");
 
             bool done = false;
             w = Wait(() => inbox.Count > 0 || !s.IsGuestActive, 180f, r => ok = r);

@@ -104,8 +104,35 @@ namespace WTTG2MP.Game.Patches.Threats
         /// </summary>
         public static string Backing(ENEMY_STATE state)
         {
+            // WTTG2+ can hold several enemies at once: probe every active bit so the watchdog never releases while another
+            // active enemy is still backed (R176).
+            if (GameCompat.Plus)
+            {
+                uint all = GameCompat.Enemies;
+                if (all != 0u)
+                {
+                    for (byte es = 1; es <= WorldState.MaxEnemyState; es++)
+                    {
+                        if (!EnemySet.Has(all, es)) continue;
+                        string b = BackingFor((ENEMY_STATE)es);
+                        if (b != null) return b;
+                    }
+                    return null;
+                }
+            }
+            return BackingFor(state);
+        }
+
+        static string BackingFor(ENEMY_STATE state)
+        {
             // WTTG2+ has enemies, figures and power locks this class does not know: there only the doll maker's visit can be judged
-            if (GameCompat.Plus && state != ENEMY_STATE.DOLL_MAKER) return "WTTG2+ (" + state + ")";
+            // the tracked P2 enemies answer for themselves (null: unbacked, R176); the rest stay backed (R146)
+            if (GameCompat.Plus && state != ENEMY_STATE.DOLL_MAKER)
+            {
+                if (Mirror.Threats.PlusEnemyRegistry.ByEnemyState((byte)state) != null)
+                    return Mirror.Threats.PlusEnemyRegistry.Backing((byte)state);
+                return Mirror.Threats.PlusEnemyRegistry.Backing((byte)state) ?? "WTTG2+ (" + state + ")";
+            }
             DollMakerManager dm = EnemyManager.DollMakerManager;
             if ((state == ENEMY_STATE.DOLL_MAKER || state == ENEMY_STATE.IDLE) && dm != null && DoorLight(dm) != null && DoorLight(dm).enabled)
                 return "the doll maker's door light";
@@ -137,14 +164,16 @@ namespace WTTG2MP.Game.Patches.Threats
 
         /// <summary>
         /// Releases a stale hold: the doll maker's pending visit is unhooked from the PC and re-armed on the game's retry,
-        /// the mutex goes idle, the breaker lock-out and the save lock go. Returns what was released (for the log).
+        /// the mutex goes idle, the breaker lock-out and the save lock go (when another WTTG2+ enemy bit remains, the save
+        /// lock stays on and <paramref name="keptSaveLock"/> is set so the watchdog clears it once idle, R176). Returns
+        /// what was released (for the log).
         /// </summary>
-        public static string Release()
+        public static string Release(out bool keptSaveLock)
         {
             ENEMY_STATE held = GameCompat.EnemyState;
             string what = "enemy state " + held + ", lock-out " + GameCompat.PowerLockedOut + ", save lock " + DataManager.LockSave;
             DollMakerManager dm = EnemyManager.DollMakerManager;
-            if (dm != null && GameCompat.HasEnemy(ENEMY_STATE.DOLL_MAKER) && computerController.Ins != null)
+            if (dm != null && held == ENEMY_STATE.DOLL_MAKER && computerController.Ins != null)
             {
                 CustomEvent enter = computerController.Ins.EnterEvents;
                 int before = enter.Count;
@@ -167,7 +196,9 @@ namespace WTTG2MP.Game.Patches.Threats
             }
             GameCompat.EnemyState = ENEMY_STATE.IDLE;
             GameCompat.SetPowerLockedOut(false, held);
-            DataManager.LockSave = false;
+            bool keep = ThreatWatchdog.KeepSaveLock(GameCompat.Plus, GameCompat.Enemies);
+            keptSaveLock = keep && DataManager.LockSave;
+            if (!keep) DataManager.LockSave = false;
             return what;
         }
     }
