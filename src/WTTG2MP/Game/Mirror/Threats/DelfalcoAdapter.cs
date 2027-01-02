@@ -356,18 +356,24 @@ namespace WTTG2MP.Game.Mirror.Threats
                 case ThreatStep.DelfalcoChase:
                 case ThreatStep.DelfalcoAlleyChase:
                 {
+                    bool played = false;
                     AudioFileDefinition line = Sound(sndChaseLine);
                     if (hub != null && line != null)
                     {
                         if (step == ThreatStep.DelfalcoAlleyChase) hub.PlaySoundCustomDelay(line, 0.5f);
                         else hub.PlaySound(line);
+                        played = true;
                     }
                     if (consoleView && GameManager.AudioSlinger != null)
                     {
                         AudioFileDefinition jump = Sound(sndChaseJump);
-                        if (jump != null) GameManager.AudioSlinger.PlaySound(jump);
+                        if (jump != null)
+                        {
+                            GameManager.AudioSlinger.PlaySound(jump);
+                            played = true;
+                        }
                     }
-                    return "delfalco chase";
+                    return played ? "delfalco chase" : null;
                 }
                 case ThreatStep.DelfalcoAlleyPatrol:
                 {

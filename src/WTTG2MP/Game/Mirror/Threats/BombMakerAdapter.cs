@@ -442,24 +442,40 @@ namespace WTTG2MP.Game.Mirror.Threats
                 }
                 case ThreatStep.BombMakerPresenceTalk:
                 {
+                    bool played = false;
                     AudioFileDefinition talk = Sound(sndTalk);
-                    if (guestPresHub != null && talk != null) guestPresHub.PlaySoundCustomDelay(talk, 2f);
-                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null)
+                    if (guestPresHub != null && talk != null)
+                    {
+                        guestPresHub.PlaySoundCustomDelay(talk, 2f);
+                        played = true;
+                    }
+                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit1 != null)
+                    {
                         GameManager.AudioSlinger.PlaySound(LookUp.SoundLookUp.JumpHit1);
-                    return "bomb maker presence talk";
+                        played = true;
+                    }
+                    return played ? "bomb maker presence talk" : null;
                 }
                 case ThreatStep.BombMakerPcKill:
                 {
+                    bool played = false;
                     AudioFileDefinition line = Sound(sndUseless);
-                    if (guestPcHub != null && line != null) guestPcHub.PlaySoundCustomDelay(line, 0.8f);
-                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null)
+                    if (guestPcHub != null && line != null)
+                    {
+                        guestPcHub.PlaySoundCustomDelay(line, 0.8f);
+                        played = true;
+                    }
+                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit1 != null)
+                    {
                         GameManager.AudioSlinger.PlaySound(LookUp.SoundLookUp.JumpHit1);
-                    return "bomb maker pc kill";
+                        played = true;
+                    }
+                    return played ? "bomb maker pc kill" : null;
                 }
                 case ThreatStep.BombMakerDoorKill:
                 case ThreatStep.BombMakerHallKill:
                 {
-                    if (!consoleView || GameManager.AudioSlinger == null || LookUp.SoundLookUp == null) return null;
+                    if (!consoleView || GameManager.AudioSlinger == null || LookUp.SoundLookUp == null || LookUp.SoundLookUp.JumpHit1 == null) return null;
                     GameManager.AudioSlinger.PlaySound(LookUp.SoundLookUp.JumpHit1);
                     return "bomb maker door kill";
                 }

@@ -108,7 +108,10 @@ namespace WTTG2MP.Game.Patches.Threats
             OperatorFeed.Step(ThreatKind.BombMaker, ThreatStep.BombMakerHallKill);
         }
 
-        // BombMakerManager.PlayLaugh()
+        // BombMakerManager.PlayLaugh() / PlayExplosion() / PlayExplosion2(): the game gates these on the hacker being
+        // in the main room or floor-8 hallway for its single audio listener. Emit regardless of host location so a
+        // guest operator watching floor-8 cameras or a guard on floor 8 still hears the 3D spatial hubs and logs the
+        // building event even while the hacker is downstairs.
         public static void LaughPostfix()
         {
             if (!OperatorFeed.HostActive()) return;

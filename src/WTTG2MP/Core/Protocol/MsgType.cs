@@ -179,12 +179,14 @@ namespace WTTG2MP.Core.Protocol
         /// of Welcome so a 1.17 guard can gate the new requests on a 1.17+ host; new guard requests (ElevatorCall/Ride,
         /// KeypadLock, RouterToggle/Restart, VpnTake/Place/Return). Only Guard mode on WTTG2+ requires 1.17; HostBuildingSync
         /// only sends BuildingState (0x2C) to guests with GuestProtoMinor >= BuildingMinor (1.17+, R163);
-        /// 18 = WTTG2+ P2 enemy sync (R165-R171): EnemyStates (0x2D) carries enemy lifecycle phases and timers; ThreatKind adds
+        /// 18 = WTTG2+ P2 enemy sync (R165-R176): EnemyStates (0x2D) carries enemy lifecycle phases and timers; ThreatKind adds
         /// WTTG2+ enemies (6..11) and ThreatStep adds Executioner (50..57), Kidnapper (60..67), Tanner (70..79), Bomb Maker
         /// (80..90), New Noir (100..108), Delfalco (110..120), Breather by phone (130..135) and Lucas's laser (140..142); WTTG2+
         /// enemy figures, phone/laser objects and moving hallway sound hubs travel via Actors (0x29). Pre-1.18 guests remain
-        /// compatible: Host only sends EnemyStates, plus ThreatEvents/steps (non-Kill) and plus dynamic actors to guests with
-        /// GuestProtoMinor >= PlusEnemiesMinor.
+        /// compatible: Host only sends EnemyStates and Plus* actors to guests with GuestProtoMinor >= PlusEnemiesMinor, and
+        /// downgrades ThreatEvent / ThreatSnapshot for older guests (original threat with a WTTG2+ step -> Start with no step,
+        /// Warning dropped, step stripped on Start/End/Kill and snapshots; WTTG2+-only Kill -> ThreatKind.None with no step;
+        /// other WTTG2+-only events and snapshot entries dropped).
         /// </summary>
         public const ushort ProtoMinor = 18;
         /// <summary>First protocol minor with WTTG2+ building sync (BuildingState, the guard's building requests).</summary>

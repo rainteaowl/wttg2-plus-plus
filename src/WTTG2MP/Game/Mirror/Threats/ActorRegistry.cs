@@ -221,10 +221,10 @@ namespace WTTG2MP.Game.Mirror.Threats
 
         internal static AnimatorControllerParameter[] ReadAnimatorParams(string id, Animator a)
         {
-            if (a == null || a.runtimeAnimatorController == null) return new AnimatorControllerParameter[0];
-            // Reading Animator.parameters while inactive logs a Unity warning and returns an empty array;
-            // null signals Read/Apply to populate Params lazily once the animator is active and enabled.
-            if (!a.isActiveAndEnabled) return null;
+            if (a == null) return new AnimatorControllerParameter[0];
+            // Reading Animator.parameters without a controller or while inactive returns empty (and inactive logs a
+            // Unity warning); null signals Read/Apply to populate Params lazily once active with a controller assigned.
+            if (a.runtimeAnimatorController == null || !a.isActiveAndEnabled) return null;
             var ps = new List<AnimatorControllerParameter>();
             try
             {

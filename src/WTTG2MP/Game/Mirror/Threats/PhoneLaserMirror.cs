@@ -696,35 +696,53 @@ namespace WTTG2MP.Game.Mirror.Threats
             EnsureBound();
             if (kind == ThreatKind.Breather)
             {
-                if (phase == ThreatPhase.End || phase == ThreatPhase.Kill)
-                    return StopPhoneAudio() ? "phone quiet" : null;
                 if (phase != ThreatPhase.Step) return null;
                 Component phone = SingletonComp(phoneBehInsField);
                 AudioHubObject hub = phone != null && phoneAhoRef != null ? phoneAhoRef(phone) : null;
                 switch (step)
                 {
                     case ThreatStep.BreatherPhoneRing:
+                    {
                         if (hub == null) return null;
+                        AudioFileDefinition vib = phoneVibRef != null ? phoneVibRef(phone) : null;
+                        AudioFileDefinition ring = phoneRingRef != null ? phoneRingRef(phone) : null;
+                        if (vib == null && ring == null) return null;
                         guestPhoneRinging = true;
                         guestRingAge = 0f;
                         guestVibTimer = 3f;
                         guestRingTimer = 6f;
-                        if (phoneVibRef != null && phoneVibRef(phone) != null) hub.PlaySound(phoneVibRef(phone));
-                        if (phoneRingRef != null && phoneRingRef(phone) != null) hub.PlaySound(phoneRingRef(phone));
+                        if (vib != null) hub.PlaySound(vib);
+                        if (ring != null) hub.PlaySound(ring);
                         return "phone ringing";
+                    }
                     case ThreatStep.BreatherPhoneAnswered:
+                    {
                         StopPhoneAudio();
                         if (hub == null) return null;
-                        if (phoneAcceptRef != null && phoneAcceptRef(phone) != null) hub.PlaySound(phoneAcceptRef(phone));
+                        bool played = false;
+                        AudioFileDefinition accept = phoneAcceptRef != null ? phoneAcceptRef(phone) : null;
+                        if (accept != null)
+                        {
+                            hub.PlaySound(accept);
+                            played = true;
+                        }
                         AudioFileDefinition[] breaths = phoneBreathCallsRef != null ? phoneBreathCallsRef(phone) : null;
                         if (breaths != null && breaths.Length > 0 && breaths[0] != null)
+                        {
                             hub.PlaySoundCustomDelay(breaths[0], 0.75f);
-                        return "phone answered";
+                            played = true;
+                        }
+                        return played ? "phone answered" : null;
+                    }
                     case ThreatStep.BreatherPhoneIgnored:
+                    {
                         StopPhoneAudio();
                         if (hub == null) return null;
-                        if (phoneHangupRef != null && phoneHangupRef(phone) != null) hub.PlaySound(phoneHangupRef(phone));
+                        AudioFileDefinition hangup = phoneHangupRef != null ? phoneHangupRef(phone) : null;
+                        if (hangup == null) return null;
+                        hub.PlaySound(hangup);
                         return "phone hangup";
+                    }
                     case ThreatStep.BreatherPhoneKillArmed:
                         if (!consoleView || GameManager.AudioSlinger == null) return null;
                         AudioFileDefinition hy = Sound(sndHearYou);
@@ -732,21 +750,41 @@ namespace WTTG2MP.Game.Mirror.Threats
                         GameManager.AudioSlinger.PlaySound(hy);
                         return "breather phone kill armed";
                     case ThreatStep.BreatherNightNightJump:
+                    {
+                        bool played = false;
                         if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit7 != null)
+                        {
                             GameManager.AudioSlinger.PlaySound(LookUp.SoundLookUp.JumpHit7);
+                            played = true;
+                        }
                         Component nn = SingletonComp(nnMeField);
                         AudioHubObject nnHub = nn != null && nnAhoRef != null ? nnAhoRef(nn) : null;
                         AudioFileDefinition nnSnd = Sound(sndNightNight);
-                        if (nnHub != null && nnSnd != null) nnHub.PlaySoundCustomDelay(nnSnd, 1.05f);
-                        return "breather night-night jump";
+                        if (nnHub != null && nnSnd != null)
+                        {
+                            nnHub.PlaySoundCustomDelay(nnSnd, 1.05f);
+                            played = true;
+                        }
+                        return played ? "breather night-night jump" : null;
+                    }
                     case ThreatStep.BreatherFloor8Jump:
+                    {
                         // the game's stairway jump plays these two in the hacker's ears (2D), so only the console view hears them
                         if (!consoleView || GameManager.AudioSlinger == null) return null;
+                        bool played = false;
                         if (LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit7 != null)
+                        {
                             GameManager.AudioSlinger.PlaySoundWithCustomDelay(LookUp.SoundLookUp.JumpHit7, 0.25f);
+                            played = true;
+                        }
                         AudioFileDefinition laugh = Sound(sndLaugh);
-                        if (laugh != null) GameManager.AudioSlinger.PlaySoundWithCustomDelay(laugh, 0.7f);
-                        return "breather floor 8 jump";
+                        if (laugh != null)
+                        {
+                            GameManager.AudioSlinger.PlaySoundWithCustomDelay(laugh, 0.7f);
+                            played = true;
+                        }
+                        return played ? "breather floor 8 jump" : null;
+                    }
                     default:
                         return null;
                 }

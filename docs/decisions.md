@@ -3326,8 +3326,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
 
 ### R165. WTTG2+ P2 enemy adapter foundation and Executioner sync (31 Dec 2026)
 - **Shared enemy adapter & lifecycle state (plus-plan 4.2, 4.3, protocol 1.18).** `IPlusEnemyAdapter` and
-  `PlusEnemyRegistry` (`Game/Mirror/Threats/PlusEnemies.cs`) establish the five-job contract for WTTG2+ enemies
-  (guest hold-back, lifecycle state, figures + moving spatial audio, director start hook, and watchdog backing),
+  `PlusEnemyRegistry` (`Game/Mirror/Threats/PlusEnemies.cs`) establish the four-job contract for WTTG2+ enemies
+  (guest hold-back, lifecycle state, figures + moving spatial audio/cues, and host polled events + watchdog backing),
   remaining completely inert on the original game. `EnemyStates` / `EnemyStatesMsg` (`MsgType.EnemyStates = 0x2D`,
   `Core/State/EnemyLifecycle.cs`) carries per-enemy `EnemyPhase` (`Absent`, `Waiting`, `Released`, `Visiting`,
   `Removed`), active `ThreatStep`, and remaining timer seconds (`EnemyStatesSender` sends full on Ready/resume,
@@ -3344,7 +3344,7 @@ every console, the Assistant, the director's summary and the rival panel read). 
   demand (`WalkingEXE` during patrol, `EXEManager.SpawnMesh` for kills) and moves an `AudioHubObject` along floor 8
   (`EXEAHOManager`), `ExecutionerAdapter` registers three permanent `ActorRegistry` slots (`PlusExeWalk`, `PlusExeKill`,
   `PlusExeSound`): on the host they bind dynamically to the live instances (`RefreshDynamicHostActors`), and on the guest
-  `PlusExeWalk` / `PlusExeKill` drive inert `ExecutionerPrefab` puppets (colliders and `NavMeshAgent` disabled, root
+  `PlusExeWalk` / `PlusExeKill` drive inert `ExecutionerPrefab` puppets (colliders and `MonoBehaviour`s disabled, root
   motion off, renderers hidden when `PartCount == 0` with animator parameters reset on despawn) while `PlusExeSound`
   drives a passive `AudioHubObject` that plays spatial `hallDoorOpenClose` and `whistlingReverb` cues in Operator,
   Director, and Guard modes (and stops immediately when the host destroys `EXEAHOManager`). 2D jump/punch cues play only
@@ -3534,7 +3534,14 @@ every console, the Assistant, the director's summary and the rival panel read). 
 - This also makes the Executioner, Tanner and Kidnapper adapters' `Backing` count; they already read their managers' state.
 - The watchdog still releases only after a hold stays unbacked for its whole limit, and any backed probe restarts it.
 - On WTTG2+, `ThreatHold.Backing` probes every active bit in `GameCompat.Enemies` so a hold is only released when no
-  concurrently active enemy is backed. `ThreatHold.Release` keeps `DataManager.LockSave` if another enemy bit remains,
-  and `OperatorHost.Watch` scopes its `ThreatPhase.End` messages to the released enemy so concurrent threats are not
-  disturbed.
+  concurrently active enemy is backed. Because `ThreatHold.BackingFor` still falls back to backed for states without a
+  P2 adapter (original-game states other than the Doll Maker, such as Hitman or Breather, and any unknown WTTG2+ state,
+  R146), a concurrent hold of one of those states also blocks releasing a stuck tracked P2 enemy until it clears.
+- `ThreatHold.Release` keeps `DataManager.LockSave` if another enemy bit remains (and scopes the Doll Maker PC-event
+  unhook to `held == DOLL_MAKER`), while `OperatorHost.Watch` scopes its `ThreatPhase.End` messages to the released
+  enemy so concurrent threats are not disturbed (`ThreatWatchdog.KeepSaveLock`, `CanClearDeferredSaveLock`,
+  `ShouldEndThreat`). Because several WTTG2+ enemies (New Noir, Delfalco, Kidnapper, Executioner) never clear
+  `DataManager.LockSave` at visit end, when `Release` keeps a true save lock the host sets `saveUnlockPending` (reset on
+  world reset) and clears `DataManager.LockSave` in the watchdog's idle/no-lock-out path once `GameCompat.Enemies == 0`
+  and the enemy state is idle (not `LOCKED`).
 

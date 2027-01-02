@@ -328,19 +328,35 @@ namespace WTTG2MP.Game.Mirror.Threats
                 }
                 case ThreatStep.NewNoirTooClose:
                 {
+                    bool played = false;
                     AudioFileDefinition afd = Sound(sndNotThatClose);
-                    if (hub != null && afd != null) hub.PlaySound(afd);
-                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null)
+                    if (hub != null && afd != null)
+                    {
+                        hub.PlaySound(afd);
+                        played = true;
+                    }
+                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit4 != null)
+                    {
                         GameManager.AudioSlinger.PlaySound(LookUp.SoundLookUp.JumpHit4);
-                    return "new noir too close";
+                        played = true;
+                    }
+                    return played ? "new noir too close" : null;
                 }
                 case ThreatStep.NewNoirFemaleJump:
                 {
+                    bool played = false;
                     AudioFileDefinition afd = Sound(sndBoo);
-                    if (hub != null && afd != null) hub.PlaySound(afd);
-                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null)
+                    if (hub != null && afd != null)
+                    {
+                        hub.PlaySound(afd);
+                        played = true;
+                    }
+                    if (consoleView && GameManager.AudioSlinger != null && LookUp.SoundLookUp != null && LookUp.SoundLookUp.JumpHit4 != null)
+                    {
                         GameManager.AudioSlinger.PlaySound(LookUp.SoundLookUp.JumpHit4);
-                    return "new noir female jump";
+                        played = true;
+                    }
+                    return played ? "new noir female jump" : null;
                 }
                 case ThreatStep.NewNoirMaleJump:
                 {

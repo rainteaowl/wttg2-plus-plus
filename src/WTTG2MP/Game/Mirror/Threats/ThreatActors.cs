@@ -113,6 +113,7 @@ namespace WTTG2MP.Game.Mirror.Threats
     internal sealed class ThreatActorsGuest
     {
         const float RescanInterval = 2f;
+        const float SlowRescanInterval = 30f;
         const float WarnMissingAfter = 10f;
 
         readonly ActorRegistry registry = new ActorRegistry();
@@ -124,6 +125,9 @@ namespace WTTG2MP.Game.Mirror.Threats
         bool wasLive;
         bool active;
         float lastScan;
+        byte lastEnemy;
+        uint lastEnemies;
+        bool enemyChanged;
         /// <summary>This live world is a guest mirror and its WTTG2+ guest actors were registered (B1: never elsewhere).</summary>
         bool plusWorld;
 
@@ -152,6 +156,9 @@ namespace WTTG2MP.Game.Mirror.Threats
             applied.Clear();
             missingSince.Clear();
             warned.Clear();
+            lastEnemy = 0;
+            lastEnemies = 0u;
+            enemyChanged = false;
             if (plusWorld) PlusEnemyRegistry.StopAudio();
         }
 
@@ -190,6 +197,17 @@ namespace WTTG2MP.Game.Mirror.Threats
             active = gm.MirrorWorld && mirror.HasFull;
             if (active)
             {
+                if (gm.Mirror.HasSnapshot)
+                {
+                    byte es = gm.Mirror.Target.EnemyState;
+                    uint all = gm.Mirror.Target.AllEnemies;
+                    if (es != lastEnemy || all != lastEnemies)
+                    {
+                        lastEnemy = es;
+                        lastEnemies = all;
+                        enemyChanged = true;
+                    }
+                }
                 MpSession s = Plugin.Instance != null ? Plugin.Instance.Session : null;
                 bool hostPaused = s != null && s.Guest != null && s.Guest.HostPaused;
                 PlusEnemyRegistry.TickGuest(hostPaused);
@@ -203,6 +221,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             double now = MpSession.Now;
             float t = Time.realtimeSinceStartup;
             bool unknown = false;
+            bool warnedMissing = false;
             Replay.Begin();
             try
             {
@@ -214,7 +233,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                         if (!missingSince.ContainsKey(kv.Key)) missingSince[kv.Key] = t;
                         else if (t - missingSince[kv.Key] > WarnMissingAfter && warned.Add(kv.Key))
                             MpLog.Warn("the host's enemy actor " + kv.Key + " does not exist in this world; it stays invisible here");
-                        if (!warned.Contains(kv.Key)) unknown = true;
+                        if (warned.Contains(kv.Key)) warnedMissing = true;
+                        else unknown = true;
                         continue;
                     }
                     missingSince.Remove(kv.Key);
@@ -242,7 +262,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 Replay.End();
             }
-            if (unknown && t - lastScan > RescanInterval)
+            bool rescan = (unknown && (enemyChanged || t - lastScan > RescanInterval))
+                || (warnedMissing && (enemyChanged || t - lastScan > SlowRescanInterval));
+            enemyChanged = false;
+            if (rescan)
             {
                 lastScan = t;
                 registry.Scan(false, plusWorld);
