@@ -28,13 +28,13 @@ namespace WTTG2MP.Game.Mirror.Threats
         public const string ActorFloor8Id = "PlusBreatherFloor8";
         public const string ActorLaserId = "PlusLucasLaser";
 
-        // Matches PHONE_MODE enum values in WTTG2+ (OFF=0, RINGING=1, IN_CALL=2, LOCKED_SCREEN=3, BUSY=4, PREP_CALL=5).
-        const int ModeOff = 0;
-        const int ModeRinging = 1;
-        const int ModeInCall = 2;
-        const int ModeLockedScreen = 3;
-        const int ModeBusy = 4;
-        const int ModePrepCall = 5;
+        // Matches PHONE_MODE enum values in WTTG2+ (audited in HookTargets).
+        internal const byte ModeOff = 0;
+        internal const byte ModeRinging = 1;
+        internal const byte ModeInCall = 2;
+        internal const byte ModeLockedScreen = 3;
+        internal const byte ModeBusy = 4;
+        internal const byte ModePrepCall = 5;
 
         static readonly Vector3 ParkedPos = new Vector3(0f, -500f, 0f);
         static readonly Renderer[] EmptyRenderers = new Renderer[0];
@@ -75,10 +75,10 @@ namespace WTTG2MP.Game.Mirror.Threats
         static Vector3 guestBaseLaserScale;
         /// <summary>Beam length the game's kill extension tweens the laser to (base 50).</summary>
         const float LaserKillZ = 100f;
-        // Guest-owned copies of the phone screen and call materials: replaced copies are destroyed, so mode changes do not
-        // leak an instance each (renderer.material would clone on every assignment)
-        static Material guestScreenMat, guestScreenSrc, guestCallMat, guestCallSrc;
-        static Renderer guestScreenRen, guestCallRen;
+        // Guest-owned copies of the phone screen, call and clock materials: replaced copies are destroyed, so mode changes
+        // do not leak an instance each (renderer.material would clone on every assignment)
+        static Material guestScreenMat, guestScreenSrc, guestCallMat, guestCallSrc, guestClockMat, guestClockSrc;
+        static Renderer guestScreenRen, guestCallRen, guestClockRen;
         static bool guestPhoneRinging;
         static float guestRingTimer, guestVibTimer, guestRingAge;
 
@@ -231,6 +231,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             guestBaseLaserScale = Vector3.zero;
             DropOwnedMaterial(ref guestScreenMat, ref guestScreenSrc, ref guestScreenRen);
             DropOwnedMaterial(ref guestCallMat, ref guestCallSrc, ref guestCallRen);
+            DropOwnedMaterial(ref guestClockMat, ref guestClockSrc, ref guestClockRen);
             warnedNoF8Prefab = false;
             StopAudio();
             if (guestF8Go != null) UnityEngine.Object.Destroy(guestF8Go);
@@ -461,7 +462,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (laser != null)
             {
                 foreach (Collider c in laser.GetComponentsInChildren<Collider>(true)) GuestSceneEdits.Disable(c);
-                foreach (Behaviour b in laser.GetComponentsInChildren<Behaviour>(true)) GuestSceneEdits.Disable(b);
+                foreach (MonoBehaviour b in laser.GetComponentsInChildren<MonoBehaviour>(true)) GuestSceneEdits.Disable(b);
                 if (guestBaseLaserScale == Vector3.zero) guestBaseLaserScale = laser.transform.localScale;
                 into.Add(new ActorDef
                 {
@@ -488,8 +489,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             guestF8JumpObj = trig != null && f8JumpObjRef != null ? f8JumpObjRef(trig) : null;
             if (guestF8JumpObj != null) guestF8JumpObj.SetActive(false);
             foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) col.enabled = false;
-            foreach (Behaviour b in go.GetComponentsInChildren<Behaviour>(true))
-                if (!(b is Animator)) b.enabled = false;
+            foreach (MonoBehaviour b in go.GetComponentsInChildren<MonoBehaviour>(true)) b.enabled = false;
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             foreach (Light l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             Animator a = go.GetComponentInChildren<Animator>(true);
@@ -542,7 +542,12 @@ namespace WTTG2MP.Game.Mirror.Threats
                     if (clockHolder != null) clockHolder.SetActive(true);
                     if (screenRen != null && idleMat != null)
                         UseOwnedMaterial(screenRen, idleMat, ref guestScreenMat, ref guestScreenSrc, ref guestScreenRen).SetColor("_EmissionColor", Color.white);
-                    if (clockRen != null) clockRen.material.SetColor("_FaceColor", Color.white);
+                    if (clockRen != null)
+                    {
+                        Material clockSrc = guestClockRen == clockRen && guestClockSrc != null ? guestClockSrc : clockRen.sharedMaterial;
+                        if (clockSrc != null)
+                            UseOwnedMaterial(clockRen, clockSrc, ref guestClockMat, ref guestClockSrc, ref guestClockRen).SetColor("_FaceColor", Color.white);
+                    }
                     break;
                 default:
                     if (screen != null) screen.SetActive(false);
@@ -633,14 +638,24 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 guestVibTimer = 3f;
                 AudioFileDefinition vib = phoneVibRef != null ? phoneVibRef(phone) : null;
-                if (vib != null) hub.PlaySound(vib);
+                if (vib != null)
+                {
+                    Replay.Begin();
+                    try { hub.PlaySound(vib); }
+                    finally { Replay.End(); }
+                }
             }
             guestRingTimer -= dt;
             if (guestRingTimer <= 0f)
             {
                 guestRingTimer = 6f;
                 AudioFileDefinition ring = phoneRingRef != null ? phoneRingRef(phone) : null;
-                if (ring != null) hub.PlaySound(ring);
+                if (ring != null)
+                {
+                    Replay.Begin();
+                    try { hub.PlaySound(ring); }
+                    finally { Replay.End(); }
+                }
             }
         }
 

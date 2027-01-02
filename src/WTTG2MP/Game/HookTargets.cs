@@ -208,7 +208,6 @@ namespace WTTG2MP.Game
                 l.Add(PlusProp("BombMakerManager", "IsBombMakerActive", "WTTG2+ P2: Bomb Maker released state"));
                 foreach (string f in new[] { "SulphurTaken", "sulphurActive", "sulphurTimeStamp", "sulphurWindow", "packageHub", "explosionHub1", "explosionHub2" })
                     l.Add(PlusField("BombMakerManager", f, "WTTG2+ P2: Bomb Maker timer and audio hubs"));
-                l.Add(PlusMethod("BombMakerManager", "DevEnemyTimerChange", "WTTG2+ P2: Bomb Maker timer hurry"));
                 foreach (string f in new[] { "ArmBM", "hub" })
                     l.Add(PlusField("BombMakerPresenceGunJump", f, "WTTG2+ P2: Bomb Maker desk presence arm and hub"));
                 foreach (string f in new[] { "BMNeck", "BMShoulder", "MouthTalkHub" })
@@ -238,10 +237,9 @@ namespace WTTG2MP.Game
                 l.Add(PlusHook("KidnapperNewBehaviour", "UnstageInsideJumpscare", "WTTG2+ P2: host Kidnapper blackout end",
                     typeof(KidnapperPatches), null, "UnstagePostfix"));
                 l.Add(Property(typeof(EnemyManager), "KidnapperManager", "WTTG2+ P2: Kidnapper manager singleton"));
-                foreach (string f in new[] { "kidnapperReleased", "kidnapperTimerActive", "kidnapperTimeStamp", "kidnapperWindow",
+                foreach (string f in new[] { "kidnapperTimerActive", "kidnapperTimeStamp", "kidnapperWindow",
                     "theAho", "myAho", "KidnapperTime", "CanDoom", "LeftHiding", "stairwayVector" })
                     l.Add(PlusField("KidnapperManager", f, "WTTG2+ P2: Kidnapper state and moving audio hub"));
-                l.Add(PlusMethod("KidnapperManager", "DevEnemyTimerChange", "WTTG2+ P2: Kidnapper timer hurry"));
                 foreach (string f in new[] { "Ins", "myAnimator", "myAHO" })
                     l.Add(PlusField("KidnapperNewBehaviour", f, "WTTG2+ P2: Kidnapper figure and voice hub"));
                 foreach (string f in new[] { "TheSource", "NothingHere", "KidnapperFootstep1", "KidnapperFootstep2", "KidnapperFootstep3",
@@ -269,7 +267,6 @@ namespace WTTG2MP.Game
                     typeof(ExecutionerPatches), null, "MoveMeToStairwayPostfix"));
                 foreach (string f in new[] { "Ins", "fireTimeStamp", "fireWindow", "fireWindowActive", "IsActive", "jumpTriggered", "PUNCH", "myAnimator" })
                     l.Add(PlusField("EXEManager", f, "WTTG2+ P2: Executioner state and figure"));
-                l.Add(PlusMethod("EXEManager", "DevEnemyTimerChange", "WTTG2+ P2: Executioner timer hurry"));
                 l.Add(PlusField("WalkingEXE", "WIDE", "WTTG2+ P2: Executioner wide walk scale"));
                 foreach (string f in new[] { "Ins", "theAho", "stairwayVector" })
                     l.Add(PlusField("EXEAHOManager", f, "WTTG2+ P2: Executioner moving hallway audio hub"));
@@ -346,7 +343,6 @@ namespace WTTG2MP.Game
                     "inApartment", "noticedPlayerAlleyway", "duringChaseKill", "stagedKill", "duringKill",
                     "stageKill", "alleywayPatrolActive", "canStageDumpsterJump" })
                     l.Add(PlusField("DelfalcoBehaviour", f, "WTTG2+ P2: Delfalco state, figure and audio"));
-                l.Add(PlusMethod("DelfalcoBehaviour", "DevEnemyTimerChange", "WTTG2+ P2: Delfalco timer hurry"));
                 foreach (string f in new[] { "running", "dismissFootsteps" })
                     l.Add(PlusField("DelfalcoFootstepController", f, "WTTG2+ P2: Delfalco footstep state"));
                 foreach (string f in new[] { "delfalcoChaseLine", "delfalcoChaseJump", "delfalcoChaseJumpB", "delfalcoWhistle", "delfalcoBehindJump", "delfalcoJumpA" })
@@ -410,6 +406,12 @@ namespace WTTG2MP.Game
                     "callHolder", "clockHolder", "idleScreenMat", "callingScreenMat", "inCallScreenMat",
                     "vibration", "ringing", "accept", "hangup", "breathCalls" })
                     l.Add(PlusField("PhoneBehaviour", f, "WTTG2+ P2: apartment phone visuals and audio"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "OFF", Mirror.Threats.PhoneLaserMirror.ModeOff, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "RINGING", Mirror.Threats.PhoneLaserMirror.ModeRinging, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "IN_CALL", Mirror.Threats.PhoneLaserMirror.ModeInCall, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "LOCKED_SCREEN", Mirror.Threats.PhoneLaserMirror.ModeLockedScreen, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "BUSY", Mirror.Threats.PhoneLaserMirror.ModeBusy, "WTTG2+ P2: apartment phone mode"));
+                l.Add(PlusCheckedEnum("PHONE_MODE", "PREP_CALL", Mirror.Threats.PhoneLaserMirror.ModePrepCall, "WTTG2+ P2: apartment phone mode"));
                 foreach (string f in new[] { "me", "BreatherJumpscareObject", "BreatherAHO" })
                     l.Add(PlusField("BreatherNightNightTrigger", f, "WTTG2+ P2: Breather night-night jumpscare mirror"));
                 foreach (string f in new[] { "me", "BreatherJumpscareObject" })
@@ -1109,6 +1111,26 @@ namespace WTTG2MP.Game
                 Purpose = purpose,
                 Resolve = () =>
                 {
+                    FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.Static);
+                    if (f == null) return null;
+                    long v = Convert.ToInt64(f.GetValue(null));
+                    if (v != expected) throw new InvalidOperationException("the game has " + v + ", mod expects " + expected);
+                    return f;
+                },
+            };
+        }
+
+        /// <summary>An enum member of a WTTG2+-only enum type resolved by name.</summary>
+        static HookTarget PlusCheckedEnum(string type, string name, byte expected, string purpose)
+        {
+            return new HookTarget
+            {
+                Id = type + "." + name + " = " + expected,
+                Purpose = purpose,
+                Resolve = () =>
+                {
+                    Type t = GameCompat.TypeOf(type);
+                    if (t == null) return null;
                     FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.Static);
                     if (f == null) return null;
                     long v = Convert.ToInt64(f.GetValue(null));

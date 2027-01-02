@@ -11,7 +11,7 @@ namespace WTTG2MP.Game.Patches.Threats
         // FemaleNoirBehavior.SpawnOnAlleywayEntry()
         public static void AlleySpawnPostfix()
         {
-            if (!OperatorFeed.HostActive()) return;
+            if (!OperatorFeed.HostActive() || !GameCompat.HasEnemy((ENEMY_STATE)EnemySet.NewNoir)) return;
             OperatorFeed.Add(ThreatKind.NewNoir, ThreatPhase.Start);
             OperatorFeed.Step(ThreatKind.NewNoir, ThreatStep.NewNoirAlley);
         }
@@ -19,7 +19,7 @@ namespace WTTG2MP.Game.Patches.Threats
         // FemaleNoirBehavior.Stage8thFloor() and Spawn8thFloor()
         public static void Floor8Postfix()
         {
-            if (!OperatorFeed.HostActive()) return;
+            if (!OperatorFeed.HostActive() || !GameCompat.HasEnemy((ENEMY_STATE)EnemySet.NewNoir)) return;
             OperatorFeed.Add(ThreatKind.NewNoir, ThreatPhase.Start);
             OperatorFeed.Step(ThreatKind.NewNoir, ThreatStep.NewNoirFloor8);
         }
@@ -55,7 +55,7 @@ namespace WTTG2MP.Game.Patches.Threats
         // MaleNoirBehavior.Stage8thFloorHallwayJump()
         public static void MaleHallwayPostfix()
         {
-            if (!OperatorFeed.HostActive()) return;
+            if (!OperatorFeed.HostActive() || !GameCompat.HasEnemy((ENEMY_STATE)EnemySet.NewNoir)) return;
             OperatorFeed.Add(ThreatKind.NewNoir, ThreatPhase.Start);
             OperatorFeed.Step(ThreatKind.NewNoir, ThreatStep.NewNoirMaleHallway);
         }

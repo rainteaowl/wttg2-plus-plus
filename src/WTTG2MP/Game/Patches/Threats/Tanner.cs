@@ -12,9 +12,10 @@ namespace WTTG2MP.Game.Patches.Threats
     internal static class TannerPatches
     {
         // TannerManager.StageWindowPeak()
-        public static void WindowKnockPostfix()
+        public static void WindowKnockPostfix(object __instance)
         {
             if (!OperatorFeed.HostActive() || GameCompat.Difficulty == GameDifficulty.Casual) return;
+            if (!TannerAdapter.IsManagerActive(__instance) || !GameCompat.HasEnemy((ENEMY_STATE)EnemySet.Tanner)) return;
             OperatorFeed.Add(ThreatKind.Tanner, ThreatPhase.Start);
             OperatorFeed.Step(ThreatKind.Tanner, ThreatStep.TannerWindowKnock);
         }
@@ -34,9 +35,10 @@ namespace WTTG2MP.Game.Patches.Threats
         }
 
         // TannerManager.Spawn()
-        public static void HallApproachPostfix()
+        public static void HallApproachPostfix(object __instance)
         {
             if (!OperatorFeed.HostActive()) return;
+            if (!TannerAdapter.IsManagerActive(__instance) || !GameCompat.HasEnemy((ENEMY_STATE)EnemySet.Tanner)) return;
             OperatorFeed.Add(ThreatKind.Tanner, ThreatPhase.Start);
             OperatorFeed.Step(ThreatKind.Tanner, ThreatStep.TannerHallApproach);
         }
