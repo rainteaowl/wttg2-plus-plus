@@ -505,4 +505,92 @@ namespace WTTG2MP.Core.State
             if (reason.Length > 120) reason = reason.Substring(0, 120); // as ThreatEventMsg.Detail
         }
     }
+
+    /// <summary>
+    /// Wire compatibility helpers for guests older than <see cref="Protocol.ProtocolInfo.PlusEnemiesMinor"/> (1.18):
+    /// filters WTTG2+-only actor ids, downgrades threat events and snapshots so pre-1.18 guests still see original-threat
+    /// visits (Breather by phone, Lucas's laser) and kills without receiving unknown enum values.
+    /// </summary>
+    public static class ThreatWire
+    {
+        /// <summary>Prefix shared by every WTTG2+ actor id (figures, moving sound hubs, phone and laser).</summary>
+        public const string PlusActorPrefix = "Plus";
+
+        /// <summary>True when <paramref name="guestMinor"/> understands WTTG2+ P2 threats, steps and actors.</summary>
+        public static bool SupportsPlus(ushort guestMinor)
+        {
+            return guestMinor >= Protocol.ProtocolInfo.PlusEnemiesMinor;
+        }
+
+        /// <summary>True when <paramref name="id"/> belongs to a WTTG2+-only actor (filtered out for pre-1.18 guests).</summary>
+        public static bool IsPlusActorId(string id)
+        {
+            return id != null && id.StartsWith(PlusActorPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Adapts <paramref name="ev"/> for a guest at <paramref name="guestMinor"/>. Returns false when the event should
+        /// be dropped; otherwise writes the wire event into <paramref name="downgraded"/>.
+        /// For pre-1.18 guests: WTTG2+-only kinds are dropped except Kill (remapped to <see cref="ThreatKind.None"/> with
+        /// no step); original kinds carrying a WTTG2+ step downgrade Step to Start with no step (matching snapshot
+        /// behaviour, while the guest tracker ignores repeated Starts), keep Kill with no step, drop Warning, and strip the
+        /// step on Start/End.
+        /// </summary>
+        public static bool ForGuest(ThreatEvent ev, ushort guestMinor, out ThreatEvent downgraded)
+        {
+            downgraded = ev;
+            if (SupportsPlus(guestMinor)) return true;
+            if (ThreatTracker.IsPlus(ev.Kind))
+            {
+                if (ev.Phase != ThreatPhase.Kill) return false;
+                downgraded.Kind = ThreatKind.None;
+                downgraded.Step = ThreatStep.None;
+                return true;
+            }
+            if (ThreatTracker.IsPlusStep(ev.Step))
+            {
+                if (ev.Phase == ThreatPhase.Kill)
+                {
+                    downgraded.Step = ThreatStep.None;
+                    return true;
+                }
+                if (ev.Phase == ThreatPhase.Warning) return false;
+                if (ev.Phase == ThreatPhase.Step)
+                {
+                    downgraded.Phase = ThreatPhase.Start;
+                    downgraded.Step = ThreatStep.None;
+                    downgraded.Detail = null;
+                    return true;
+                }
+                downgraded.Step = ThreatStep.None;
+                return true;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Builds the wire <see cref="Protocol.ThreatSnapshotMsg"/> for a guest at <paramref name="guestMinor"/> from
+        /// <paramref name="tracker"/>, dropping WTTG2+-only kinds and clearing WTTG2+ steps on original kinds for pre-1.18
+        /// guests.
+        /// </summary>
+        public static Protocol.ThreatSnapshotMsg SnapshotForGuest(ThreatTracker tracker, ushort guestMinor)
+        {
+            bool plusOk = SupportsPlus(guestMinor);
+            ThreatKind wireKiller = !plusOk && ThreatTracker.IsPlus(tracker.Killer) ? ThreatKind.None : tracker.Killer;
+            var msg = new Protocol.ThreatSnapshotMsg
+            {
+                HostDied = tracker.HostDied,
+                Killer = wireKiller,
+                Reason = tracker.KillReason ?? "",
+            };
+            foreach (ThreatStatus ts in tracker.Snapshot())
+            {
+                if (!plusOk && ThreatTracker.IsPlus(ts.Kind)) continue;
+                msg.Running.Add(!plusOk && ThreatTracker.IsPlusStep(ts.Step)
+                    ? new ThreatStatus { Kind = ts.Kind, Step = ThreatStep.None }
+                    : ts);
+            }
+            return msg;
+        }
+    }
 }

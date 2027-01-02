@@ -158,12 +158,17 @@ namespace WTTG2MP.Core.State
             int n = r.ReadByte();
             if (n > MaxEntries) throw new IOException("too many enemy state entries: " + n);
             Entries.Clear();
+            uint seen = 0u;
             for (int i = 0; i < n; i++)
             {
                 byte state = r.ReadByte();
                 WorldState.CheckEnemyState(state);
                 if (state == ThreatBoard.EnemyIdle || state == ThreatBoard.EnemyLocked)
                     throw new IOException("invalid enemy state in lifecycle entry: " + state);
+                uint bit = 1u << state;
+                if ((seen & bit) != 0)
+                    throw new IOException("duplicate enemy state in lifecycle entries: " + state);
+                seen |= bit;
                 byte phaseByte = r.ReadByte();
                 if (phaseByte > (byte)EnemyPhase.Removed)
                     throw new IOException("unknown enemy phase: " + phaseByte);

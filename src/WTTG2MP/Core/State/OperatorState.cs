@@ -259,7 +259,19 @@ namespace WTTG2MP.Core.State
                 else if (bs == ThreatStep.BreatherPhoneAnswered) line = "The hacker is on the phone";
                 else line = "The Breather is after the hacker";
             }
-            string plus = EnemySet.PlusBanner(allEnemies, s =>
+            // R172: Lucas's laser sweeps without ENEMY_STATE.HITMAN after the keypad despawn; avoid duplicating Banner() when the bit is held.
+            if (enemyState != EnemyHitman && tracker.IsActive(ThreatKind.Hitman))
+            {
+                ThreatStep hs = tracker.StepOf(ThreatKind.Hitman);
+                string laser = hs == ThreatStep.HitmanLaserSweep ? "A laser is sweeping the apartment"
+                    : hs == ThreatStep.HitmanLaserKill ? "The laser struck the apartment" : null;
+                if (laser != null) line = line == null ? laser : line + " - " + laser;
+            }
+            // R172: Delfalco's camera trap runs without ENEMY_STATE.DELFALCO; setting his bit here also avoids duplicates when it is set.
+            uint plusEnemies = allEnemies;
+            if (tracker.IsActive(ThreatKind.Delfalco) && tracker.StepOf(ThreatKind.Delfalco) == ThreatStep.DelfalcoCamTrap)
+                plusEnemies |= EnemySet.Of(EnemySet.Delfalco);
+            string plus = EnemySet.PlusBanner(plusEnemies, s =>
             {
                 if (s == EnemySet.Executioner) return ExecutionerBanner(tracker.StepOf(ThreatKind.Executioner));
                 if (s == EnemySet.Kidnapper) return KidnapperBanner(tracker.StepOf(ThreatKind.Kidnapper));

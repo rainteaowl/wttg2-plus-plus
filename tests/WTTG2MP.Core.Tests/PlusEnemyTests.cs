@@ -149,6 +149,27 @@ namespace WTTG2MP.Core.Tests
             clean.State.Set(new EnemyLifecycleEntry { EnemyState = EnemySet.Executioner, Phase = EnemyPhase.Released, TimerSeconds = float.NaN });
             EnemyStatesMsg back = RoundTrip(clean);
             Assert.Equal(-1f, back.State.Entries[0].TimerSeconds);
+
+            // duplicate enemy state entries on wire are rejected
+            {
+                var ms = new MemoryStream();
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write((byte)MsgType.EnemyStates);
+                    w.Write(true);
+                    w.Write((byte)1);
+                    w.Write((byte)2);
+                    w.Write(EnemySet.Executioner);
+                    w.Write((byte)EnemyPhase.Waiting);
+                    w.Write((byte)ThreatStep.None);
+                    w.Write(-1f);
+                    w.Write(EnemySet.Executioner);
+                    w.Write((byte)EnemyPhase.Visiting);
+                    w.Write((byte)ThreatStep.ExecutionerHallWalk);
+                    w.Write(-1f);
+                }
+                Assert.Throws<ProtocolException>(() => Codec.Decode(ms.ToArray(), out t));
+            }
         }
 
         [Fact]
@@ -678,6 +699,139 @@ namespace WTTG2MP.Core.Tests
             Assert.Contains(events, e => e.Kind == ThreatKind.Hitman && e.Phase == ThreatPhase.Start);
             Assert.Contains(events, e => e.Kind == ThreatKind.Delfalco && e.Phase == ThreatPhase.Start);
             Assert.True(start.IsActive(ThreatKind.Delfalco));
+        }
+
+        [Fact]
+        public void Threat_wire_downgrades_plus_events_and_snapshots_for_1_17_guests()
+        {
+            const ushort oldGuest = 17;
+            const ushort newGuest = 18;
+
+            Assert.False(ThreatWire.SupportsPlus(oldGuest));
+            Assert.True(ThreatWire.SupportsPlus(newGuest));
+            Assert.True(ThreatWire.IsPlusActorId("PlusExeWalk"));
+            Assert.True(ThreatWire.IsPlusActorId("PlusPhone"));
+            Assert.False(ThreatWire.IsPlusActorId("Hitman:foo"));
+            Assert.False(ThreatWire.IsPlusActorId(null));
+
+            // WTTG2+-only non-Kill events are dropped for 1.17, passed through for 1.18
+            var exeStep = new ThreatEvent { Kind = ThreatKind.Executioner, Phase = ThreatPhase.Step, Step = ThreatStep.ExecutionerWhistle };
+            ThreatEvent wire;
+            Assert.False(ThreatWire.ForGuest(exeStep, oldGuest, out wire));
+            Assert.True(ThreatWire.ForGuest(exeStep, newGuest, out wire));
+            Assert.Equal(ThreatKind.Executioner, wire.Kind);
+            Assert.Equal(ThreatStep.ExecutionerWhistle, wire.Step);
+
+            // WTTG2+-only Kill is remapped to ThreatKind.None with no step for 1.17, kept for 1.18
+            var exeKill = new ThreatEvent { Kind = ThreatKind.Executioner, Phase = ThreatPhase.Kill, Step = ThreatStep.ExecutionerPunch, Detail = "YOU'VE BEEN SENT TO THE WAITING ROOM" };
+            Assert.True(ThreatWire.ForGuest(exeKill, oldGuest, out wire));
+            Assert.Equal(ThreatKind.None, wire.Kind);
+            Assert.Equal(ThreatPhase.Kill, wire.Phase);
+            Assert.Equal(ThreatStep.None, wire.Step);
+            Assert.Equal("YOU'VE BEEN SENT TO THE WAITING ROOM", wire.Detail);
+            Assert.True(ThreatWire.ForGuest(exeKill, newGuest, out wire));
+            Assert.Equal(ThreatKind.Executioner, wire.Kind);
+            Assert.Equal(ThreatStep.ExecutionerPunch, wire.Step);
+
+            // Original threat carrying a WTTG2+ step (Breather by phone, Lucas's laser): Step downgrades to Start with no step for 1.17
+            var phoneRing = new ThreatEvent { Kind = ThreatKind.Breather, Phase = ThreatPhase.Step, Step = ThreatStep.BreatherPhoneRing };
+            var phoneAns = new ThreatEvent { Kind = ThreatKind.Breather, Phase = ThreatPhase.Step, Step = ThreatStep.BreatherPhoneAnswered };
+            Assert.True(ThreatWire.ForGuest(phoneRing, oldGuest, out wire));
+            Assert.Equal(ThreatKind.Breather, wire.Kind);
+            Assert.Equal(ThreatPhase.Start, wire.Phase);
+            Assert.Equal(ThreatStep.None, wire.Step);
+            // Guest tracker activates Breather on the first downgraded Start and ignores the second repeat
+            var guestTracker = new ThreatTracker();
+            Assert.True(guestTracker.Apply(wire.Kind, wire.Phase, wire.Step, wire.Detail));
+            Assert.True(ThreatWire.ForGuest(phoneAns, oldGuest, out wire));
+            Assert.Equal(ThreatPhase.Start, wire.Phase);
+            Assert.Equal(ThreatStep.None, wire.Step);
+            Assert.False(guestTracker.Apply(wire.Kind, wire.Phase, wire.Step, wire.Detail));
+
+            // 1.18 gets the phone step unchanged
+            Assert.True(ThreatWire.ForGuest(phoneRing, newGuest, out wire));
+            Assert.Equal(ThreatPhase.Step, wire.Phase);
+            Assert.Equal(ThreatStep.BreatherPhoneRing, wire.Step);
+
+            // Original threat with WTTG2+ step on Kill keeps Kill and strips the step for 1.17
+            var laserKill = new ThreatEvent { Kind = ThreatKind.Hitman, Phase = ThreatPhase.Kill, Step = ThreatStep.HitmanLaserKill, Detail = "ASSASSINATED" };
+            Assert.True(ThreatWire.ForGuest(laserKill, oldGuest, out wire));
+            Assert.Equal(ThreatKind.Hitman, wire.Kind);
+            Assert.Equal(ThreatPhase.Kill, wire.Phase);
+            Assert.Equal(ThreatStep.None, wire.Step);
+            Assert.Equal("ASSASSINATED", wire.Detail);
+
+            // Original threat with original step passes through unchanged for 1.17
+            var lockPick = new ThreatEvent { Kind = ThreatKind.Hitman, Phase = ThreatPhase.Step, Step = ThreatStep.HitmanLockPick };
+            Assert.True(ThreatWire.ForGuest(lockPick, oldGuest, out wire));
+            Assert.Equal(ThreatPhase.Step, wire.Phase);
+            Assert.Equal(ThreatStep.HitmanLockPick, wire.Step);
+
+            // Snapshot: 1.17 drops WTTG2+-only kinds, clears WTTG2+ steps on original kinds, and remaps a WTTG2+ killer
+            var hostTracker = new ThreatTracker();
+            hostTracker.Apply(ThreatKind.Executioner, ThreatPhase.Step, ThreatStep.ExecutionerHallWalk, null);
+            hostTracker.Apply(ThreatKind.Breather, ThreatPhase.Step, ThreatStep.BreatherPhoneRing, null);
+            hostTracker.Apply(ThreatKind.Hitman, ThreatPhase.Step, ThreatStep.HitmanLockPick, null);
+            hostTracker.Apply(ThreatKind.Delfalco, ThreatPhase.Kill, ThreatStep.None, "YOU WERE CAUGHT");
+
+            ThreatSnapshotMsg oldSnap = ThreatWire.SnapshotForGuest(hostTracker, oldGuest);
+            Assert.True(oldSnap.HostDied);
+            Assert.Equal(ThreatKind.None, oldSnap.Killer);
+            Assert.Equal("YOU WERE CAUGHT", oldSnap.Reason);
+            Assert.Equal(2, oldSnap.Running.Count);
+            Assert.Contains(oldSnap.Running, s => s.Kind == ThreatKind.Breather && s.Step == ThreatStep.None);
+            Assert.Contains(oldSnap.Running, s => s.Kind == ThreatKind.Hitman && s.Step == ThreatStep.HitmanLockPick);
+            Assert.DoesNotContain(oldSnap.Running, s => s.Kind == ThreatKind.Executioner);
+
+            ThreatSnapshotMsg newSnap = ThreatWire.SnapshotForGuest(hostTracker, newGuest);
+            Assert.Equal(ThreatKind.Delfalco, newSnap.Killer);
+            Assert.Equal(3, newSnap.Running.Count);
+            Assert.Contains(newSnap.Running, s => s.Kind == ThreatKind.Executioner && s.Step == ThreatStep.ExecutionerHallWalk);
+            Assert.Contains(newSnap.Running, s => s.Kind == ThreatKind.Breather && s.Step == ThreatStep.BreatherPhoneRing);
+            Assert.Contains(newSnap.Running, s => s.Kind == ThreatKind.Hitman && s.Step == ThreatStep.HitmanLockPick);
+        }
+
+        [Fact]
+        public void Plus_banner_shows_mutexless_delfalco_cam_trap_and_laser_without_duplicates()
+        {
+            // R172: DelfalcoCamTrap runs with enemyState idle and allEnemies == 0
+            var delf = new ThreatTracker();
+            delf.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoCamTrap, null);
+            Assert.Equal("Delfalco is outside the door",
+                ThreatBoard.PlusBanner(null, ThreatBoard.EnemyIdle, 0u, false, delf));
+            // When the bit IS set, no duplicate line
+            Assert.Equal("Delfalco is outside the door",
+                ThreatBoard.PlusBanner(null, EnemySet.Delfalco, EnemySet.Of(EnemySet.Delfalco), false, delf));
+
+            // R172: Lucas's laser sweep and kill run with enemyState idle and allEnemies == 0
+            var laser = new ThreatTracker();
+            laser.Apply(ThreatKind.Hitman, ThreatPhase.Step, ThreatStep.HitmanLaserSweep, null);
+            string baseIdle = ThreatBoard.Banner(ThreatBoard.EnemyIdle, null, laser.StepOf(ThreatKind.Hitman));
+            Assert.Null(baseIdle);
+            Assert.Equal("A laser is sweeping the apartment",
+                ThreatBoard.PlusBanner(baseIdle, ThreatBoard.EnemyIdle, 0u, false, laser));
+
+            // When EnemyHitman IS held, Banner() already carries the laser line -> no duplicate
+            string baseHitman = ThreatBoard.Banner(ThreatBoard.EnemyHitman, null, laser.StepOf(ThreatKind.Hitman));
+            Assert.Equal("A laser is sweeping the apartment", baseHitman);
+            Assert.Equal("A laser is sweeping the apartment",
+                ThreatBoard.PlusBanner(baseHitman, ThreatBoard.EnemyHitman, EnemySet.Of(ThreatBoard.EnemyHitman), false, laser));
+
+            laser.Apply(ThreatKind.Hitman, ThreatPhase.Step, ThreatStep.HitmanLaserKill, null);
+            Assert.Equal("The laser struck the apartment",
+                ThreatBoard.PlusBanner(null, ThreatBoard.EnemyIdle, 0u, false, laser));
+
+            // Combined: mutex-less laser + mutex-less Delfalco cam trap together with allEnemies == 0
+            var both = new ThreatTracker();
+            both.Apply(ThreatKind.Hitman, ThreatPhase.Step, ThreatStep.HitmanLaserSweep, null);
+            both.Apply(ThreatKind.Delfalco, ThreatPhase.Step, ThreatStep.DelfalcoCamTrap, null);
+            Assert.Equal("A laser is sweeping the apartment - Delfalco is outside the door",
+                ThreatBoard.PlusBanner(null, ThreatBoard.EnemyIdle, 0u, false, both));
+
+            // Alongside another active enemy holding the mutex
+            string baseCult = ThreatBoard.Banner(ThreatBoard.EnemyCult, null, both.StepOf(ThreatKind.Hitman));
+            Assert.Equal("Someone is in the apartment - A laser is sweeping the apartment - Delfalco is outside the door",
+                ThreatBoard.PlusBanner(baseCult, ThreatBoard.EnemyCult, EnemySet.Of(ThreatBoard.EnemyCult), false, both));
         }
     }
 }
