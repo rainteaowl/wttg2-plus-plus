@@ -98,6 +98,7 @@ namespace WTTG2MP.Game.Modes.Operator
                     threats.Reset();
                     pc.Reset();
                     needThreatSnapshot = true;
+                    Mirror.Threats.PlusEnemyRegistry.ResetHostEvents();
                 }
                 OperatorFeed.Clear();
                 AnswerAll(s, RequestReason.NotLive);
@@ -120,6 +121,7 @@ namespace WTTG2MP.Game.Modes.Operator
             // mode A (M6): the guard gets the threat events too (the host's death ends the guard's game; the guard-down console's log)
             bool threatSend = feedMode && guestReady;
             if (threatSend && needThreatSnapshot) SendThreatSnapshot(s);
+            Mirror.Threats.PlusEnemyRegistry.PollHostEvents();
             while (OperatorFeed.Threats.Count > 0) Report(s, OperatorFeed.Threats.Dequeue(), threatSend);
             reconciled.Clear();
             threats.Reconcile(sync.Current.EnemyState, sync.Current.MoreEnemies, Mirror.Threats.PlusEnemyRegistry.ReconcileBacked(), MpSession.Now, reconciled);
@@ -176,12 +178,15 @@ namespace WTTG2MP.Game.Modes.Operator
             if (probe) LastBacking = ThreatHold.Backing(GameCompat.EnemyState) ?? "nothing";
             bool backed = probe && LastBacking != "nothing";
             if (!watchdog.Stale(enemy, lockedOut, backed, false, MpSession.Now)) return;
+            ENEMY_STATE held = GameCompat.EnemyState;
             string what = ThreatHold.Release();
             WatchdogReleases++;
             watchdog.Reset();
             MpLog.Warn("threat watchdog: nothing of the threat in the world and nothing waiting for " + watchdog.Limit.ToString("0") + " s; released " + what);
+            bool singleEnemy = GameCompat.Plus && held != ENEMY_STATE.IDLE && held != ENEMY_STATE.LOCKED;
             foreach (ThreatStatus t in threats.Snapshot())
             {
+                if (singleEnemy && ThreatBoard.EnemyStateOf(t.Kind) != (byte)held) continue;
                 var e = new ThreatEvent { Kind = t.Kind, Phase = ThreatPhase.End };
                 if (threats.Apply(e.Kind, e.Phase, ThreatStep.None, null)) Send(s, e, send, "released by the threat watchdog");
             }
@@ -196,9 +201,9 @@ namespace WTTG2MP.Game.Modes.Operator
             Send(s, e, send, null);
         }
 
-        static bool GuestTakesPlusThreats(MpSession s)
+        static ushort EffectiveGuestMinor(MpSession s)
         {
-            return s.Solo || (s.Host != null && s.Host.GuestProtoMinor >= ProtocolInfo.PlusEnemiesMinor);
+            return s.Solo ? ProtocolInfo.ProtoMinor : (s.Host != null ? s.Host.GuestProtoMinor : (ushort)0);
         }
 
         void Send(MpSession s, ThreatEvent e, bool send, string why)
@@ -206,37 +211,14 @@ namespace WTTG2MP.Game.Modes.Operator
             MpLog.Info("threat event: " + e.Kind + " " + e.Phase + (e.Step != ThreatStep.None ? " " + e.Step : "")
                 + (string.IsNullOrEmpty(e.Detail) ? "" : " (" + e.Detail + ")") + (why != null ? " - " + why : ""));
             if (!send) return;
-            ThreatKind wireKind = e.Kind;
-            ThreatStep wireStep = e.Step;
-            if (!GuestTakesPlusThreats(s))
-            {
-                if (ThreatTracker.IsPlus(e.Kind))
-                {
-                    if (e.Phase != ThreatPhase.Kill) return;
-                    wireKind = ThreatKind.None;
-                    wireStep = ThreatStep.None;
-                }
-                else if (ThreatTracker.IsPlusStep(e.Step))
-                {
-                    if (e.Phase != ThreatPhase.Kill) return;
-                    wireStep = ThreatStep.None;
-                }
-            }
-            if (s.Host.Send(new ThreatEventMsg { Kind = wireKind, Phase = e.Phase, Step = wireStep, Detail = e.Detail ?? "" })) ThreatEventsSent++;
+            ThreatEvent wire;
+            if (!ThreatWire.ForGuest(e, EffectiveGuestMinor(s), out wire)) return;
+            if (s.Host.Send(new ThreatEventMsg { Kind = wire.Kind, Phase = wire.Phase, Step = wire.Step, Detail = wire.Detail ?? "" })) ThreatEventsSent++;
         }
 
         void SendThreatSnapshot(MpSession s)
         {
-            bool plusOk = GuestTakesPlusThreats(s);
-            ThreatKind wireKiller = !plusOk && ThreatTracker.IsPlus(threats.Killer) ? ThreatKind.None : threats.Killer;
-            var m = new ThreatSnapshotMsg { HostDied = threats.HostDied, Killer = wireKiller, Reason = threats.KillReason ?? "" };
-            foreach (ThreatStatus ts in threats.Snapshot())
-            {
-                if (!plusOk && ThreatTracker.IsPlus(ts.Kind)) continue;
-                m.Running.Add(!plusOk && ThreatTracker.IsPlusStep(ts.Step)
-                    ? new ThreatStatus { Kind = ts.Kind, Step = ThreatStep.None }
-                    : ts);
-            }
+            ThreatSnapshotMsg m = ThreatWire.SnapshotForGuest(threats, EffectiveGuestMinor(s));
             if (!s.Host.Send(m)) return;
             needThreatSnapshot = false;
             ThreatSnapshotsSent++;

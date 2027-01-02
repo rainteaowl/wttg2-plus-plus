@@ -32,7 +32,6 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, bool> mgrHuntingRef, mgrActiveRef, mgrFireActiveRef;
         static AccessTools.FieldRef<object, float> mgrFireStampRef, mgrFireWindowRef;
         static AccessTools.FieldRef<object, AudioFileDefinition> mgrJumpSfxRef, mgrNeedleSfxRef, mgrWindowKnockRef;
-        static MethodInfo mgrCallerMethod;
 
         static FieldInfo behInsField;
         static AccessTools.FieldRef<object, Animator> behAcRef, behSyringeAcRef;
@@ -80,7 +79,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 mgrJumpSfxRef = Ref<AudioFileDefinition>(mgrType, "JumpSFX");
                 mgrNeedleSfxRef = Ref<AudioFileDefinition>(mgrType, "NeedleSFX");
                 mgrWindowKnockRef = Ref<AudioFileDefinition>(mgrType, "WindowKnockSFX");
-                mgrCallerMethod = AccessTools.Method(mgrType, "TheCallerTanner");
             }
             if (behType != null)
             {
@@ -111,6 +109,13 @@ namespace WTTG2MP.Game.Mirror.Threats
             EnsureBound();
             var uo = mgr as UnityEngine.Object;
             return uo != null && mgrHuntingRef != null && mgrHuntingRef(mgr);
+        }
+
+        internal static bool IsManagerActive(object mgr)
+        {
+            EnsureBound();
+            var uo = mgr as UnityEngine.Object;
+            return uo != null && mgrActiveRef != null && mgrActiveRef(mgr);
         }
 
         internal static bool IsVengeanceKilled()
@@ -289,6 +294,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
+        public void PollHostEvents() { }
+
+        public void ResetHostEvents() { }
+
         static void ClearDef(ActorDef d)
         {
             d.Root = null;
@@ -432,14 +441,23 @@ namespace WTTG2MP.Game.Mirror.Threats
                 }
                 case ThreatStep.TannerDeskJump:
                 {
+                    bool played = false;
                     AudioFileDefinition having = fig != null && behHavingFunRef != null ? behHavingFunRef(fig) : null;
-                    if (hub != null && having != null) hub.PlaySoundCustomDelay(having, 0.22f);
+                    if (hub != null && having != null)
+                    {
+                        hub.PlaySoundCustomDelay(having, 0.22f);
+                        played = true;
+                    }
                     if (consoleView && GameManager.AudioSlinger != null && mgr != null && mgrJumpSfxRef != null)
                     {
                         AudioFileDefinition jump = mgrJumpSfxRef(mgr);
-                        if (jump != null) GameManager.AudioSlinger.PlaySound(jump);
+                        if (jump != null)
+                        {
+                            GameManager.AudioSlinger.PlaySound(jump);
+                            played = true;
+                        }
                     }
-                    return "tanner desk jump";
+                    return played ? "tanner desk jump" : null;
                 }
                 case ThreatStep.TannerDoorJump:
                 {
@@ -462,30 +480,6 @@ namespace WTTG2MP.Game.Mirror.Threats
             Component fig = BehaviourInstance();
             if (fig != null && fig.transform.position.y > 0f) return "TannerBehaviour at " + fig.transform.position;
             return null;
-        }
-
-        public EnemyStartResult TryStart(bool hurryOnly)
-        {
-            EnsureBound();
-            object mgr = ManagerInstance();
-            if (mgr == null) return EnemyStartResult.No("Tanner is not in this world");
-            if (GameCompat.Difficulty == GameDifficulty.Casual) return EnemyStartResult.No("disabled on Casual");
-            if (IsVengeanceKilled()) return EnemyStartResult.No("removed by Vengeance");
-            if ((mgrActiveRef != null && mgrActiveRef(mgr)) || GameCompat.HasEnemy(tannerEnemyEnum))
-                return EnemyStartResult.No("already active");
-            bool fireActive = mgrFireActiveRef != null && mgrFireActiveRef(mgr);
-            if (!fireActive)
-            {
-                if (mgrCallerMethod == null) return EnemyStartResult.No("release hook missing");
-                mgrCallerMethod.Invoke(mgr, null);
-                if (hurryOnly) return EnemyStartResult.Yes();
-            }
-            if (mgrFireWindowRef == null || mgrFireStampRef == null || mgrFireActiveRef == null)
-                return EnemyStartResult.No("timer hook missing");
-            mgrFireWindowRef(mgr) = 1f;
-            mgrFireStampRef(mgr) = Time.time;
-            mgrFireActiveRef(mgr) = true;
-            return EnemyStartResult.Yes();
         }
     }
 }

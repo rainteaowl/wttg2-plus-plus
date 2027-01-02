@@ -36,7 +36,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, bool> exeFireActiveRef, exeIsActiveRef, exeJumpTriggeredRef, exePunchRef;
         static AccessTools.FieldRef<object, Animator> exeAnimatorRef;
         static AccessTools.FieldRef<object, GameObject> ahoObjRef;
-        static MethodInfo exeReleaseMethod, exeTimerChangeMethod, vengeanceKilledMethod;
+        static MethodInfo vengeanceKilledMethod;
         static ENEMY_STATE exeEnemyEnum = (ENEMY_STATE)EnemySet.Executioner;
         /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
         static readonly object[] vengeanceArgs = { exeEnemyEnum };
@@ -81,8 +81,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 exeJumpTriggeredRef = Ref<bool>(exeType, "jumpTriggered");
                 exePunchRef = Ref<bool>(exeType, "PUNCH");
                 exeAnimatorRef = Ref<Animator>(exeType, "myAnimator");
-                exeReleaseMethod = AccessTools.Method(exeType, "ReleaseExecutor");
-                exeTimerChangeMethod = AccessTools.Method(exeType, "DevEnemyTimerChange", new[] { typeof(float) });
             }
             if (walkType != null) walkWideField = AccessTools.Field(walkType, "WIDE");
             if (ahoType != null)
@@ -185,6 +183,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             hostKillDef = null;
             hostSoundDef = null;
             boundWalkComp = null;
+            nextWalkSearch = 0f;
             boundKillAnim = null;
             boundAhoGo = null;
             DestroyGo(ref guestWalkGo);
@@ -247,7 +246,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         public void RegisterHostActors(List<ActorDef> into)
         {
             EnsureBound();
-            boundWalkComp = null;
+            // Keep a still-valid boundWalkComp across rescans and reset nextWalkSearch so an unbound active walker is found immediately.
+            nextWalkSearch = 0f;
             boundKillAnim = null;
             boundAhoGo = null;
 
@@ -327,6 +327,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
+        public void PollHostEvents() { }
+
+        public void ResetHostEvents() { }
+
         static void BindDynamicFigure(ActorDef def, GameObject go, Animator anim)
         {
             def.Root = go.transform;
@@ -395,8 +399,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             go.name = name;
             go.SetActive(true);
             foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) col.enabled = false;
-            foreach (Behaviour b in go.GetComponentsInChildren<Behaviour>(true))
-                if (!(b is Animator)) b.enabled = false;
+            foreach (MonoBehaviour b in go.GetComponentsInChildren<MonoBehaviour>(true)) b.enabled = false;
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             foreach (Light l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             Animator a = go.GetComponent<Animator>();
@@ -512,36 +515,17 @@ namespace WTTG2MP.Game.Mirror.Threats
         public string Backing()
         {
             EnsureBound();
-            if (boundKillAnim != null) return "Executioner kill figure at " + boundKillAnim.transform.position;
-            if (boundWalkComp != null) return "WalkingEXE at " + boundWalkComp.transform.position;
+            object mgr = ManagerInstance();
+            Animator killAnim = boundKillAnim != null ? boundKillAnim
+                : (mgr != null && exeAnimatorRef != null ? exeAnimatorRef(mgr) : null);
+            if (killAnim != null) return "Executioner kill figure at " + killAnim.transform.position;
+            Component walk = boundWalkComp != null ? boundWalkComp
+                : (walkType != null ? UnityEngine.Object.FindObjectOfType(walkType) as Component : null);
+            if (walk != null) return "WalkingEXE at " + walk.transform.position;
             GameObject aho = HostAhoObject();
             if (aho != null) return "EXEAHOManager at " + aho.transform.position;
-            object mgr = ManagerInstance();
             if (mgr != null && exeIsActiveRef != null && exeIsActiveRef(mgr)) return "EXEManager active";
             return null;
-        }
-
-        public EnemyStartResult TryStart(bool hurryOnly)
-        {
-            EnsureBound();
-            object mgr = ManagerInstance();
-            if (mgr == null) return EnemyStartResult.No("Executioner is not in this world");
-            if (GameCompat.Difficulty == GameDifficulty.Casual) return EnemyStartResult.No("disabled on Casual");
-            if (IsVengeanceKilled()) return EnemyStartResult.No("removed by Vengeance");
-            if ((exeIsActiveRef != null && exeIsActiveRef(mgr)) || GameCompat.HasEnemy(exeEnemyEnum))
-                return EnemyStartResult.No("already patrolling");
-            if (StateManager.PlayerState != PLAYER_STATE.COMPUTER && !hurryOnly)
-                return EnemyStartResult.No("hacker is not at the PC");
-            bool fireActive = exeFireActiveRef != null && exeFireActiveRef(mgr);
-            if (!fireActive)
-            {
-                if (exeReleaseMethod == null) return EnemyStartResult.No("release hook missing");
-                exeReleaseMethod.Invoke(mgr, null);
-                if (hurryOnly) return EnemyStartResult.Yes();
-            }
-            if (exeTimerChangeMethod == null) return EnemyStartResult.No("timer hook missing");
-            exeTimerChangeMethod.Invoke(mgr, new object[] { 1f });
-            return EnemyStartResult.Yes();
         }
     }
 }

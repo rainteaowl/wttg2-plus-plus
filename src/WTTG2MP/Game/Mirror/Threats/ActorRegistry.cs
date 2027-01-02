@@ -222,6 +222,9 @@ namespace WTTG2MP.Game.Mirror.Threats
         internal static AnimatorControllerParameter[] ReadAnimatorParams(string id, Animator a)
         {
             if (a == null || a.runtimeAnimatorController == null) return new AnimatorControllerParameter[0];
+            // Reading Animator.parameters while inactive logs a Unity warning and returns an empty array;
+            // null signals Read/Apply to populate Params lazily once the animator is active and enabled.
+            if (!a.isActiveAndEnabled) return null;
             var ps = new List<AnimatorControllerParameter>();
             try
             {
@@ -272,7 +275,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             s.Flags = 0;
             if (d.Root == null)
             {
+                s.Pos = default(Vec3);
+                s.Rot = Quat.Identity;
                 s.PartCount = 0;
+                s.AnimSpeed = 1f;
                 return;
             }
             Vector3 p = d.Local ? d.Root.localPosition : d.Root.position;
@@ -287,6 +293,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             s.AnimSpeed = 1f;
             if (a != null && a.isActiveAndEnabled && a.runtimeAnimatorController != null)
             {
+                if (d.Params == null) d.Params = ReadAnimatorParams(d.Id, a) ?? new AnimatorControllerParameter[0];
                 s.AnimSpeed = a.speed;
                 int layers = Math.Min(a.layerCount, ActorState.MaxLayers);
                 for (int l = 0; l < layers; l++)
@@ -347,7 +354,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             for (int i = 0; i < n; i++) d.SetPart(i, (s.Parts & (1UL << i)) != 0);
             // WTTG2+ dynamic actors only: the host sends no parts while its actor is despawned. Original-game actors keep
             // their pre-P2 behaviour.
-            bool plus = PlusEnemyRegistry.IsPlusActorId(d.Id);
+            bool plus = ThreatWire.IsPlusActorId(d.Id);
             if (plus) for (int i = n; i < d.PartCount; i++) d.SetPart(i, false);
             if (d.WriteFlags != null) d.WriteFlags(s.Flags);
             for (int i = 0; i < d.Subs.Length && i < s.Subs.Count; i++)
@@ -361,6 +368,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             appliedVersion = e.Version;
             Animator a = d.Animator;
             if (a == null || !a.isActiveAndEnabled || a.runtimeAnimatorController == null) return;
+            if (d.Params == null) d.Params = ReadAnimatorParams(d.Id, a) ?? new AnimatorControllerParameter[0];
             if (!d.RootMotionOff)
             {
                 a.applyRootMotion = false;
@@ -428,7 +436,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             {
                 if (sb.Length > 0) sb.Append("; ");
                 sb.Append(d.Id).Append(" [").Append(d.Renderers.Length).Append(" renderers, ").Append(d.Lights.Length).Append(" lights");
-                if (d.Animator != null) sb.Append(", animator ").Append(d.Animator.layerCount).Append(" layers ").Append(d.Params.Length).Append(" params");
+                if (d.Animator != null) sb.Append(", animator ").Append(d.Animator.layerCount).Append(" layers ").Append(d.Params != null ? d.Params.Length : 0).Append(" params");
                 if (d.Root != null) sb.Append(", layer ").Append(LayerMask.LayerToName(d.Root.gameObject.layer));
                 sb.Append("]");
             }

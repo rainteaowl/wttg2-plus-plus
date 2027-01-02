@@ -6,23 +6,12 @@ using WTTG2MP.Core.State;
 
 namespace WTTG2MP.Game.Mirror.Threats
 {
-    /// <summary>Result of a director or cheat request to release, hurry or trigger a WTTG2+ enemy (plus-plan 4.2).</summary>
-    internal struct EnemyStartResult
-    {
-        public bool Ok;
-        public string Reason;
-
-        public static EnemyStartResult Yes() { return new EnemyStartResult { Ok = true }; }
-        public static EnemyStartResult No(string reason) { return new EnemyStartResult { Ok = false, Reason = reason }; }
-    }
-
     /// <summary>
     /// Shared adapter contract for each WTTG2+ enemy (plus-plan 4.2):
     /// 1. Guest hold-back (registered in <see cref="HookTargets"/>).
     /// 2. Lifecycle state (Absent / Waiting / Released + timer / Visiting + step / Removed).
     /// 3. Dynamic figures and moving sound sources mirrored through <see cref="ActorRegistry"/> plus non-animation cues.
-    /// 4. Director/cheat start entry point (P4).
-    /// 5. Stuck-hold backing report for the threat watchdog.
+    /// 4. Host-side polled transition events and stuck-hold backing report for the threat watchdog.
     /// </summary>
     internal interface IPlusEnemyAdapter
     {
@@ -42,6 +31,12 @@ namespace WTTG2MP.Game.Mirror.Threats
         /// <summary>Host: refreshes dynamic Transform/Animator/Renderer bindings on this enemy's ActorDefs each frame.</summary>
         void RefreshHostActors();
 
+        /// <summary>Host: polls field-based threat transitions regardless of whether a guest is connected.</summary>
+        void PollHostEvents();
+
+        /// <summary>Host: resets polled transition state when the host's world leaves Live.</summary>
+        void ResetHostEvents();
+
         /// <summary>Guest: creates and registers inert mirror puppets and spatial audio hubs in ActorRegistry.</summary>
         void RegisterGuestActors(List<ActorDef> into);
 
@@ -56,9 +51,6 @@ namespace WTTG2MP.Game.Mirror.Threats
 
         /// <summary>Host: returns a short description when this enemy actively backs a mutex/power hold, else null.</summary>
         string Backing();
-
-        /// <summary>Host (P4 / cheats): attempts to release, hurry or trigger this enemy; returns refusal reason when blocked.</summary>
-        EnemyStartResult TryStart(bool hurryOnly);
     }
 
     /// <summary>
@@ -135,11 +127,6 @@ namespace WTTG2MP.Game.Mirror.Threats
             return byState.TryGetValue(enemyState, out a) ? a : null;
         }
 
-        public static bool IsPlusActorId(string id)
-        {
-            return id != null && id.StartsWith("Plus", StringComparison.Ordinal);
-        }
-
         public static void ResetWorld()
         {
             if (!GameCompat.Plus) return;
@@ -187,6 +174,28 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             try { PhoneLaserMirror.RefreshHostActors(); }
             catch (Exception e) { MpLog.Warn("plus phone/laser actor refresh failed: " + e.Message); }
+        }
+
+        public static void PollHostEvents()
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { adapters[i].PollHostEvents(); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " event poll failed: " + e.Message); }
+            }
+        }
+
+        public static void ResetHostEvents()
+        {
+            if (!GameCompat.Plus) return;
+            EnsureInit();
+            for (int i = 0; i < adapters.Count; i++)
+            {
+                try { adapters[i].ResetHostEvents(); }
+                catch (Exception e) { MpLog.Warn("plus enemy " + adapters[i].Name + " event reset failed: " + e.Message); }
+            }
         }
 
         public static void ReadStates(ThreatTracker tracker, EnemyStates into)
@@ -339,11 +348,11 @@ namespace WTTG2MP.Game.Mirror.Threats
                 wasLive = true;
                 updateErrors = 0;
             }
-            // m3: read the adapters only for a ready guest, or for the solo console (it shows Current directly)
+            // m3: read the adapters only for a ready 1.18+ guest, or for the solo console (it shows Current directly)
             bool guestReady = s.Host.HasGuest && s.Host.GuestReady && readyInThisWorld;
-            if (guestReady || s.Solo) PlusEnemyRegistry.ReadStates(tracker, current);
-            if (!guestReady) return;
-            if (!s.Solo && s.Host.GuestProtoMinor < ProtocolInfo.PlusEnemiesMinor) return;
+            bool sendGuest = guestReady && (s.Solo || ThreatWire.SupportsPlus(s.Host.GuestProtoMinor));
+            if (sendGuest || s.Solo) PlusEnemyRegistry.ReadStates(tracker, current);
+            if (!sendGuest) return;
             bool wasFull = sender.NeedsFull;
             if (sender.Update(current, MpSession.Now, SendDelegate(s.Host)) && wasFull)
                 MpLog.Info("sent WTTG2+ enemy states: " + current.Summary());
@@ -368,6 +377,7 @@ namespace WTTG2MP.Game.Mirror.Threats
     {
         EnemyStates target;
         int received;
+        bool wasLive;
 
         public EnemyStates Target { get { return target; } }
         public int StatesReceived { get { return received; } }
@@ -380,6 +390,24 @@ namespace WTTG2MP.Game.Mirror.Threats
             received++;
             if (m.Full) MpLog.Info("WTTG2+ enemy states received: " + m.State.Summary());
             return true;
+        }
+
+        public void Update(MpSession s, GuestMirror mirror)
+        {
+            if (!GameCompat.Plus) return;
+            bool live = GameBridge.Phase == GamePhase.Live && (s.Solo || mirror.MirrorWorld);
+            if (!live)
+            {
+                if (wasLive || target != null)
+                {
+                    wasLive = false;
+                    Reset();
+                }
+                return;
+            }
+            wasLive = true;
+            if (!s.Solo && (!s.IsGuestActive || s.Guest == null || !s.Guest.IsConnected))
+                Reset();
         }
 
         public void Reset()

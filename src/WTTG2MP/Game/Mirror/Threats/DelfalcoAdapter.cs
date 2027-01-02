@@ -40,7 +40,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, bool> behInAptRef, behNoticedAlleyRef, behDuringChaseKillRef, behStagedKillRef, behDuringKillRef;
         static AccessTools.FieldRef<object, bool> behStageKillRef, behAlleyPatrolRef, behDumpsterRef;
         static AccessTools.FieldRef<object, bool> footRunningRef, footDismissRef;
-        static MethodInfo behReleaseMethod, behCalledMethod, behTimerChangeMethod, vengeanceKilledMethod;
+        static MethodInfo vengeanceKilledMethod;
         static FieldInfo sndChaseLine, sndChaseJump, sndChaseJumpB, sndWhistle, sndBehindJump, sndJumpA;
         static ENEMY_STATE delfEnemyEnum = (ENEMY_STATE)EnemySet.Delfalco;
         /// <summary>The argument of TarotVengeance.Killed, built once (m3: read every host frame).</summary>
@@ -89,9 +89,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 behStageKillRef = Ref<bool>(behType, "stageKill");
                 behAlleyPatrolRef = Ref<bool>(behType, "alleywayPatrolActive");
                 behDumpsterRef = Ref<bool>(behType, "canStageDumpsterJump");
-                behReleaseMethod = AccessTools.Method(behType, "ReleaseMe");
-                behCalledMethod = AccessTools.Method(behType, "CalledDelfalco");
-                behTimerChangeMethod = AccessTools.Method(behType, "DevEnemyTimerChange", new[] { typeof(float) });
             }
             if (footType != null)
             {
@@ -287,6 +284,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
         }
 
+        public void PollHostEvents() { }
+
+        public void ResetHostEvents() { }
+
         static void ClearDef(ActorDef d)
         {
             d.Root = null;
@@ -413,40 +414,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 || ReadFlag(fig, behDuringChaseKillRef) || ReadFlag(fig, behStageKillRef) || ReadFlag(fig, behStagedKillRef) || ReadFlag(fig, behDuringKillRef))
                 return "Delfalco staged or chasing";
             return null;
-        }
-
-        public EnemyStartResult TryStart(bool hurryOnly)
-        {
-            EnsureBound();
-            Component fig = BehaviourInstance();
-            if (fig == null) return EnemyStartResult.No("Delfalco is not in this world");
-            if (GameCompat.Difficulty == GameDifficulty.Casual) return EnemyStartResult.No("disabled on Casual");
-            if (IsVengeanceKilled()) return EnemyStartResult.No("removed by Vengeance");
-            if (GameCompat.HasEnemy(delfEnemyEnum)) return EnemyStartResult.No("already active");
-            bool released = behReleasedRef != null && behReleasedRef(fig);
-            if (!released)
-            {
-                if (behReleaseMethod == null) return EnemyStartResult.No("release hook missing");
-                behReleaseMethod.Invoke(fig, null);
-                if (hurryOnly) return EnemyStartResult.Yes();
-            }
-            if (behShortActiveRef != null && behShortActiveRef(fig) && behShortWindowRef != null && behShortStampRef != null)
-            {
-                behShortWindowRef(fig) = 1f;
-                behShortStampRef(fig) = Time.time;
-                return EnemyStartResult.Yes();
-            }
-            if (behFireActiveRef != null && behFireActiveRef(fig) && behTimerChangeMethod != null)
-            {
-                behTimerChangeMethod.Invoke(fig, new object[] { 1f });
-                return EnemyStartResult.Yes();
-            }
-            if (!hurryOnly && behCalledMethod != null)
-            {
-                behCalledMethod.Invoke(fig, null);
-                return EnemyStartResult.Yes();
-            }
-            return EnemyStartResult.No("no Delfalco timer is running");
         }
     }
 }

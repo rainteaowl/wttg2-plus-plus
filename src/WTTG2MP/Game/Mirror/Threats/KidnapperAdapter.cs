@@ -30,11 +30,10 @@ namespace WTTG2MP.Game.Mirror.Threats
         static Type mgrType, behType, vengeanceType, soundLookupType;
         static PropertyInfo mgrProp;
         static FieldInfo mgrTimeField, mgrCanDoomField, mgrLeftHidingField, mgrStairwayField;
-        static AccessTools.FieldRef<object, bool> mgrReleasedRef, mgrTimerActiveRef;
+        static AccessTools.FieldRef<object, bool> mgrTimerActiveRef;
         static AccessTools.FieldRef<object, float> mgrTimeStampRef, mgrWindowRef;
         static AccessTools.FieldRef<object, GameObject> mgrAhoObjRef;
         static AccessTools.FieldRef<object, AudioHubObject> mgrAhoHubRef;
-        static MethodInfo mgrReleaseMethod, mgrTimerChangeMethod;
 
         static FieldInfo behInsField;
         static AccessTools.FieldRef<object, Animator> behAnimatorRef;
@@ -79,7 +78,6 @@ namespace WTTG2MP.Game.Mirror.Threats
             mgrProp = AccessTools.Property(typeof(EnemyManager), "KidnapperManager");
             if (mgrType != null)
             {
-                mgrReleasedRef = Ref<bool>(mgrType, "kidnapperReleased");
                 mgrTimerActiveRef = Ref<bool>(mgrType, "kidnapperTimerActive");
                 mgrTimeStampRef = Ref<float>(mgrType, "kidnapperTimeStamp");
                 mgrWindowRef = Ref<float>(mgrType, "kidnapperWindow");
@@ -89,8 +87,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 mgrCanDoomField = AccessTools.Field(mgrType, "CanDoom");
                 mgrLeftHidingField = AccessTools.Field(mgrType, "LeftHiding");
                 mgrStairwayField = AccessTools.Field(mgrType, "stairwayVector");
-                mgrReleaseMethod = AccessTools.Method(mgrType, "ReleaseKidnapper");
-                mgrTimerChangeMethod = AccessTools.Method(mgrType, "DevEnemyTimerChange", new[] { typeof(float) });
             }
             if (behType != null)
             {
@@ -187,9 +183,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             hostSoundDef = null;
             boundHostFig = null;
             boundHostAho = null;
-            lastCanDoom = false;
-            lastLeftHiding = false;
-            blackoutWalkSeen = false;
+            ResetHostEvents();
             guestSoundOn = false;
             StopAudio();
             guestWalkHub = null;
@@ -300,8 +294,13 @@ namespace WTTG2MP.Game.Mirror.Threats
                 boundHostAho = null;
                 hostSoundDef.Root = null;
             }
+        }
 
-            // 3. Poll CanDoom / LeftHiding transitions (set inside lambdas / Update without dedicated methods)
+        public void PollHostEvents()
+        {
+            EnsureBound();
+            // Poll CanDoom / LeftHiding transitions (set inside lambdas / Update without dedicated methods),
+            // independent of whether a guest is connected so state stays current across reconnects.
             bool canDoom = StaticFlag(mgrCanDoomField);
             bool leftHiding = StaticFlag(mgrLeftHidingField);
             if (Patches.OperatorFeed.HostActive())
@@ -316,6 +315,13 @@ namespace WTTG2MP.Game.Mirror.Threats
             }
             lastCanDoom = canDoom;
             lastLeftHiding = leftHiding;
+        }
+
+        public void ResetHostEvents()
+        {
+            lastCanDoom = false;
+            lastLeftHiding = false;
+            blackoutWalkSeen = false;
         }
 
         static void ClearDef(ActorDef d)
@@ -463,7 +469,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                     guestStepsLeft = 0;
                     if (guestWalkHub == null) return null;
                     AudioFileDefinition nothing = Sound(sndNothingHere);
-                    if (nothing != null) guestWalkHub.PlaySound(nothing);
+                    if (nothing == null) return null;
+                    guestWalkHub.PlaySound(nothing);
                     return "kidnapper hallway leave";
                 }
                 case ThreatStep.KidnapperSpotted:
@@ -473,17 +480,25 @@ namespace WTTG2MP.Game.Mirror.Threats
                 case ThreatStep.KidnapperDoorJump:
                 {
                     StopWalkAudio(true);
+                    bool played = false;
                     Component fig = BehaviourInstance();
                     AudioHubObject figHub = fig != null && behAhoRef != null ? behAhoRef(fig) : null;
                     AudioFileDefinition line = Sound(sndLine);
                     if (figHub != null && line != null)
+                    {
                         figHub.PlaySoundCustomDelay(line, step == ThreatStep.KidnapperPcJump ? 1f : 1.25f);
+                        played = true;
+                    }
                     if (consoleView && GameManager.AudioSlinger != null)
                     {
                         AudioFileDefinition jump = Sound(sndJump);
-                        if (jump != null) GameManager.AudioSlinger.PlaySound(jump);
+                        if (jump != null)
+                        {
+                            GameManager.AudioSlinger.PlaySound(jump);
+                            played = true;
+                        }
                     }
-                    return "kidnapper jump";
+                    return played ? "kidnapper jump" : null;
                 }
                 default:
                     return null;
@@ -499,28 +514,6 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (fig != null && fig.transform.position.y > 0f)
                 return "KidnapperNewBehaviour at " + fig.transform.position;
             return null;
-        }
-
-        public EnemyStartResult TryStart(bool hurryOnly)
-        {
-            EnsureBound();
-            object mgr = ManagerInstance();
-            if (mgr == null) return EnemyStartResult.No("Kidnapper is not in this world");
-            if (GameCompat.Difficulty == GameDifficulty.Casual) return EnemyStartResult.No("disabled on Casual");
-            if ((GameCompat.Events & DateEvents.Halloween) != 0) return EnemyStartResult.No("disabled during Halloween");
-            if (IsVengeanceKilled()) return EnemyStartResult.No("removed by Vengeance");
-            if (GameCompat.HasEnemy(kidEnemyEnum) || StaticFlag(mgrTimeField) || StaticFlag(mgrCanDoomField))
-                return EnemyStartResult.No("already active");
-            bool released = mgrReleasedRef != null && mgrReleasedRef(mgr);
-            if (!released)
-            {
-                if (mgrReleaseMethod == null) return EnemyStartResult.No("release hook missing");
-                mgrReleaseMethod.Invoke(mgr, null);
-                if (hurryOnly) return EnemyStartResult.Yes();
-            }
-            if (mgrTimerChangeMethod == null) return EnemyStartResult.No("timer hook missing");
-            mgrTimerChangeMethod.Invoke(mgr, new object[] { 1f });
-            return EnemyStartResult.Yes();
         }
     }
 }

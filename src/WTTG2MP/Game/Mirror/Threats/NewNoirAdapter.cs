@@ -34,7 +34,6 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, bool> femDontMoveRef, femBehindRef, femRotationRef;
         static FieldInfo powerFemaleNoirField;
         static AccessTools.FieldRef<object, AudioHubObject> femAhoRef;
-        static MethodInfo femStage8Method, femSpawn8Method;
         static FieldInfo sndComeCloser, sndNotThatClose, sndDontMove, sndBoo, sndMaleJump;
         static ENEMY_STATE noirEnemyEnum = (ENEMY_STATE)EnemySet.NewNoir;
 
@@ -65,8 +64,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 femRotationRef = Ref<bool>(femType, "checkPlayerRotation");
                 powerFemaleNoirField = AccessTools.Field(typeof(PowerBehaviour), "FemaleNoir");
                 femAhoRef = Ref<AudioHubObject>(femType, "myAho");
-                femStage8Method = AccessTools.Method(femType, "Stage8thFloor");
-                femSpawn8Method = AccessTools.Method(femType, "Spawn8thFloor");
             }
             if (maleType != null)
             {
@@ -116,7 +113,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             hostFemDef = hostMaleDef = null;
             boundHostFem = boundHostMale = null;
-            lastDontMove = false;
+            ResetHostEvents();
             StopAudio();
         }
 
@@ -176,9 +173,15 @@ namespace WTTG2MP.Game.Mirror.Threats
 
             BindPreSpawned(FemaleInstance(), ref boundHostFem, hostFemDef, femAnimRef);
             BindPreSpawned(MaleInstance(), ref boundHostMale, hostMaleDef, maleAnimRef);
+        }
 
-            // Poll dontMove transition (set inside a 2 s FireTimer lambda in PlayerRotated, cleared 10 s later on survive)
-            bool dm = boundHostFem != null && femDontMoveRef != null && femDontMoveRef(boundHostFem);
+        public void PollHostEvents()
+        {
+            EnsureBound();
+            // Poll dontMove transition (set inside a 2 s FireTimer lambda in PlayerRotated, cleared 10 s later on survive),
+            // independent of whether a guest is connected so state stays current across reconnects.
+            Component fem = FemaleInstance();
+            bool dm = fem != null && femDontMoveRef != null && femDontMoveRef(fem);
             if (Patches.OperatorFeed.HostActive())
             {
                 if (dm && !lastDontMove)
@@ -187,6 +190,11 @@ namespace WTTG2MP.Game.Mirror.Threats
                     Patches.OperatorFeed.Add(ThreatKind.NewNoir, ThreatPhase.End);
             }
             lastDontMove = dm;
+        }
+
+        public void ResetHostEvents()
+        {
+            lastDontMove = false;
         }
 
         static void BindPreSpawned(Component comp, ref Component boundComp, ActorDef def, AccessTools.FieldRef<object, Animator> animRef)
@@ -359,20 +367,6 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (pb != null && powerFemaleNoirField != null && (bool)powerFemaleNoirField.GetValue(pb)) return "NewNoir staged for power on";
             if (fem != null && ((femBehindRef != null && femBehindRef(fem)) || (femRotationRef != null && femRotationRef(fem)))) return "NewNoir behind jump staged";
             return null;
-        }
-
-        public EnemyStartResult TryStart(bool hurryOnly)
-        {
-            EnsureBound();
-            Component fem = FemaleInstance();
-            if (fem == null) return EnemyStartResult.No("New Noir is not in this world");
-            if (GameCompat.Difficulty == GameDifficulty.Casual) return EnemyStartResult.No("disabled on Casual");
-            if (GameCompat.HasEnemy(noirEnemyEnum)) return EnemyStartResult.No("already visiting");
-            if (hurryOnly) return EnemyStartResult.No("New Noir has no countdown timer");
-            if (femStage8Method == null || femSpawn8Method == null) return EnemyStartResult.No("spawn hook missing");
-            femStage8Method.Invoke(fem, null);
-            femSpawn8Method.Invoke(fem, null);
-            return EnemyStartResult.Yes();
         }
     }
 }

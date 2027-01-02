@@ -237,6 +237,7 @@ namespace WTTG2MP.Game
                 Cheats.Update();
                 GuestMirror.Update(Session.IsGuestActive && !Session.OwnsWorld); // a versus guest's world is no mirror
                 BuildingGuest.Update(Session, GuestMirror);
+                EnemyStatesGuest.Update(Session, GuestMirror);
                 ActorsGuest.Update(GuestMirror);
                 OperatorGuest.Update(Session, GuestMirror);
                 GuardGuest.Update(Session, GuestMirror);

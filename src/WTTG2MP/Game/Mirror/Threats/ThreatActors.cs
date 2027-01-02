@@ -85,11 +85,11 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (!s.Host.HasGuest || !s.Host.GuestReady || !readyInThisWorld) return;
             registry.Read(states);
             IList<ActorState> toSend = states;
-            if (GameCompat.Plus && !s.Solo && s.Host.GuestProtoMinor < ProtocolInfo.PlusEnemiesMinor)
+            if (GameCompat.Plus && !s.Solo && !ThreatWire.SupportsPlus(s.Host.GuestProtoMinor))
             {
                 wireStates.Clear();
                 for (int i = 0; i < states.Count; i++)
-                    if (!PlusEnemyRegistry.IsPlusActorId(states[i].Id)) wireStates.Add(states[i]);
+                    if (!ThreatWire.IsPlusActorId(states[i].Id)) wireStates.Add(states[i]);
                 toSend = wireStates;
             }
             bool full = sender.NeedsFull;
@@ -211,13 +211,14 @@ namespace WTTG2MP.Game.Mirror.Threats
                     ActorDef d = registry.Get(kv.Key);
                     if (d == null)
                     {
-                        unknown = true;
                         if (!missingSince.ContainsKey(kv.Key)) missingSince[kv.Key] = t;
                         else if (t - missingSince[kv.Key] > WarnMissingAfter && warned.Add(kv.Key))
                             MpLog.Warn("the host's enemy actor " + kv.Key + " does not exist in this world; it stays invisible here");
+                        if (!warned.Contains(kv.Key)) unknown = true;
                         continue;
                     }
                     missingSince.Remove(kv.Key);
+                    warned.Remove(kv.Key);
                     if (Taken(kv.Key))
                     {
                         applied.Remove(kv.Key); // applied again in full when the mirror has it back

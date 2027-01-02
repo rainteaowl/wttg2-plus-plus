@@ -3510,8 +3510,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
   mutex. The host sends Hitman End right after `HitmanLaserGone`. `laserActive` is already false then (R172), so this
   End replaces the later reconcile End instead of adding a second one. The guest plays the stairway jump's `JumpHit7`
   and `wttg1_laugh` for `BreatherFloor8Jump` in console view.
-- **Watchdog unchanged.** WTTG2+ holds other than the doll maker's stay backed (R146; narrowed by R176). The adapters' `Backing` text is
-  diagnostic only.
+- **Watchdog (superseded by R176).** Originally kept WTTG2+ holds other than the doll maker's backed (R146); R176 later
+  narrowed this so tracked P2 enemies answer for themselves through their adapters' `Backing`.
 - **Bomb Maker bullet and mouth.** WTTG2+ shows them with `SetActive`, the guest puppet only gets `Renderer.enabled`.
   The guest puppet starts every script-free object above a renderer active, with the renderer off, so the host's
   enabled-and-active bit shows them.
@@ -3533,4 +3533,8 @@ every console, the Assistant, the director's summary and the rival panel read). 
   flags. A failed check counts as backed, so an error never releases a hold.
 - This also makes the Executioner, Tanner and Kidnapper adapters' `Backing` count; they already read their managers' state.
 - The watchdog still releases only after a hold stays unbacked for its whole limit, and any backed probe restarts it.
+- On WTTG2+, `ThreatHold.Backing` probes every active bit in `GameCompat.Enemies` so a hold is only released when no
+  concurrently active enemy is backed. `ThreatHold.Release` keeps `DataManager.LockSave` if another enemy bit remains,
+  and `OperatorHost.Watch` scopes its `ThreatPhase.End` messages to the released enemy so concurrent threats are not
+  disturbed.
 

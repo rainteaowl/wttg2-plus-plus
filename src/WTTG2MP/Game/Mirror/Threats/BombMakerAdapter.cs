@@ -39,7 +39,6 @@ namespace WTTG2MP.Game.Mirror.Threats
         static AccessTools.FieldRef<object, bool> mgrSulphurActiveRef;
         static AccessTools.FieldRef<object, float> mgrSulphurStampRef, mgrSulphurWindowRef;
         static AccessTools.FieldRef<object, AudioHubObject> mgrPkgHubRef, mgrExpHub1Ref, mgrExpHub2Ref;
-        static MethodInfo mgrReleaseMethod, mgrTimerChangeMethod;
 
         static AccessTools.FieldRef<object, GameObject> presArmRef;
         static AccessTools.FieldRef<object, AudioHubObject> presHubRef;
@@ -95,8 +94,6 @@ namespace WTTG2MP.Game.Mirror.Threats
                 mgrPkgHubRef = Ref<AudioHubObject>(mgrType, "packageHub");
                 mgrExpHub1Ref = Ref<AudioHubObject>(mgrType, "explosionHub1");
                 mgrExpHub2Ref = Ref<AudioHubObject>(mgrType, "explosionHub2");
-                mgrReleaseMethod = AccessTools.Method(mgrType, "ReleaseTheBombMaker");
-                mgrTimerChangeMethod = AccessTools.Method(mgrType, "DevEnemyTimerChange", new[] { typeof(float) });
             }
             if (presenceJumpType != null)
             {
@@ -188,6 +185,7 @@ namespace WTTG2MP.Game.Mirror.Threats
         {
             hostPresDef = hostPcDef = hostAptDef = hostHallDef = null;
             boundPres = boundPc = boundApt = boundHall = null;
+            nextSlotSearch = 0f;
             StopAudio();
             DestroyGo(ref guestPresGo);
             DestroyGo(ref guestPcGo);
@@ -249,7 +247,8 @@ namespace WTTG2MP.Game.Mirror.Threats
         public void RegisterHostActors(List<ActorDef> into)
         {
             EnsureBound();
-            boundPres = boundPc = boundApt = boundHall = null;
+            // Keep still-valid bound refs across rescans and reset nextSlotSearch so unbound active slots search immediately.
+            nextSlotSearch = 0f;
             hostPresDef = MakeHostSlot(ActorPresenceId);
             hostPcDef = MakeHostSlot(ActorPcKillId);
             hostAptDef = MakeHostSlot(ActorAptKillId);
@@ -285,6 +284,10 @@ namespace WTTG2MP.Game.Mirror.Threats
             RefreshDynamicSlot(ref boundHall, hostHallDef, hallJumpType, search, c =>
                 hallElbowRef != null ? SubsOf(hallElbowRef(c)) : EmptySubs);
         }
+
+        public void PollHostEvents() { }
+
+        public void ResetHostEvents() { }
 
         static void RefreshDynamicSlot(ref Component boundComp, ActorDef def, Type compType, bool searchWhenMissing, Func<Component, Transform[]> readSubs)
         {
@@ -375,7 +378,7 @@ namespace WTTG2MP.Game.Mirror.Threats
             if (suit != null)
             {
                 foreach (SkinnedMeshRenderer smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    if (smr.gameObject.name == "SuitGEO01") smr.material = suit;
+                    if (smr.gameObject.name == "SuitGEO01") smr.sharedMaterial = suit;
             }
             // WTTG2+ shows the bullet and the mouth with SetActive, the mirror only toggles Renderer.enabled (the host sends
             // enabled && activeInHierarchy): activate every renderer's script-free objects, the loop below hides them (R175)
@@ -383,8 +386,8 @@ namespace WTTG2MP.Game.Mirror.Threats
                 for (Transform t = r.transform; t != null && t != go.transform; t = t.parent)
                     if (!t.gameObject.activeSelf && t.GetComponent<MonoBehaviour>() == null) t.gameObject.SetActive(true);
             foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) col.enabled = false;
-            foreach (Behaviour b in go.GetComponentsInChildren<Behaviour>(true))
-                if (!(b is Animator) && !(b is AudioHubObject)) b.enabled = false;
+            foreach (MonoBehaviour b in go.GetComponentsInChildren<MonoBehaviour>(true))
+                if (!(b is AudioHubObject)) b.enabled = false;
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             foreach (Light l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             Animator a = go.GetComponent<Animator>();
@@ -474,35 +477,23 @@ namespace WTTG2MP.Game.Mirror.Threats
         public string Backing()
         {
             EnsureBound();
-            if (boundPres != null) return "BombMakerPresence at " + boundPres.transform.position;
-            if (boundPc != null) return "BombMakerPCKill at " + boundPc.transform.position;
-            if (boundApt != null) return "BombMakerApartmentJump at " + boundApt.transform.position;
-            if (boundHall != null) return "BombMakerHallwayJump at " + boundHall.transform.position;
+            Component c = LiveOrFind(boundPres, presenceJumpType);
+            if (c != null) return "BombMakerPresence at " + c.transform.position;
+            c = LiveOrFind(boundPc, pcKillType);
+            if (c != null) return "BombMakerPCKill at " + c.transform.position;
+            c = LiveOrFind(boundApt, aptJumpType);
+            if (c != null) return "BombMakerApartmentJump at " + c.transform.position;
+            c = LiveOrFind(boundHall, hallJumpType);
+            if (c != null) return "BombMakerHallwayJump at " + c.transform.position;
             // presence and ambush both hold its power lock while staged on the desk or the doors, with no figure yet
             if (GameCompat.PowerLockedBy(bmEnemyEnum)) return "BombMaker power lock (staged)";
             return null;
         }
 
-        public EnemyStartResult TryStart(bool hurryOnly)
+        static Component LiveOrFind(Component cached, Type compType)
         {
-            EnsureBound();
-            object mgr = ManagerInstance();
-            if (mgr == null) return EnemyStartResult.No("Bomb Maker is not in this world");
-            if (GameCompat.Difficulty == GameDifficulty.Casual) return EnemyStartResult.No("disabled on Casual");
-            if (IsVengeanceKilled()) return EnemyStartResult.No("removed by Vengeance");
-            if (GameCompat.HasEnemy(bmEnemyEnum)) return EnemyStartResult.No("already visiting");
-            bool released = mgrIsActiveGet != null && mgrIsActiveGet(mgr);
-            if (!released)
-            {
-                if (mgrReleaseMethod == null) return EnemyStartResult.No("release hook missing");
-                mgrReleaseMethod.Invoke(mgr, null);
-                return EnemyStartResult.Yes();
-            }
-            if (mgrSulphurActiveRef == null || !mgrSulphurActiveRef(mgr))
-                return EnemyStartResult.No("sulphur timer is not running");
-            if (mgrTimerChangeMethod == null) return EnemyStartResult.No("timer hook missing");
-            mgrTimerChangeMethod.Invoke(mgr, new object[] { 1f });
-            return EnemyStartResult.Yes();
+            if (cached != null) return cached;
+            return compType != null ? UnityEngine.Object.FindObjectOfType(compType) as Component : null;
         }
     }
 }
